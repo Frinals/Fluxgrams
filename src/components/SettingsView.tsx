@@ -65,6 +65,7 @@ export default function SettingsView({ onViewProfile }: any) {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto relative pb-24" style={{ background: 'var(--app-bg)' }}>
+      {/* Модалка ошибки */}
       {showErrorModal && (
         <div className="fixed inset-0 z-[99999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm">
           <div className="rounded-3xl p-6 w-full max-w-xs text-center liquid-glass">
@@ -76,12 +77,14 @@ export default function SettingsView({ onViewProfile }: any) {
 
       {subPage === 'main' && (
         <div>
+          {/* Баннер */}
           <div className="relative w-full h-48 cursor-pointer group" onClick={() => bannerInputRef.current?.click()}>
              {profile?.banner_url ? <img src={profile.banner_url} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-gradient-to-r from-blue-900 to-purple-900" />}
              <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"><ImageIcon size={32} className="text-white/70" /></div>
           </div>
 
           <div className="px-4 flex flex-col items-center -mt-16 relative z-10">
+            {/* Аватар */}
             <div className="relative cursor-pointer" onClick={() => avatarInputRef.current?.click()}>
               <div className="w-32 h-32 rounded-full border-4 overflow-hidden flex items-center justify-center text-5xl text-white font-bold liquid-glass" style={{ borderColor: 'var(--app-bg)' }}>
                 {profile?.avatar_url ? <img src={profile.avatar_url} className="w-full h-full object-cover" /> : profile?.display_name?.[0] || 'U'}
@@ -89,6 +92,7 @@ export default function SettingsView({ onViewProfile }: any) {
               <button className="absolute bottom-1 right-1 p-2 rounded-full text-white liquid-glass"><ImageIcon size={18} /></button>
             </div>
 
+            {/* Имя и юзернейм */}
             <div className="text-center mt-4 w-full max-w-sm">
               <div className="flex items-center justify-center gap-2 mb-1">
                 {isEditingName ? (
@@ -120,7 +124,7 @@ export default function SettingsView({ onViewProfile }: any) {
               </div>
             </div>
 
-            {/* 3D КАРТА FLC (Новая валюта) */}
+            {/* Карта FLC */}
             <div className="w-full max-w-md mt-6" style={{ perspective: '1000px' }}>
                <motion.div 
                  whileHover={{ rotateY: 15, rotateX: 5 }} 
@@ -133,23 +137,18 @@ export default function SettingsView({ onViewProfile }: any) {
                  }}
                >
                  <div className="flex justify-between items-start">
-                   <div>
-                     <p className="text-xs text-white/50 uppercase tracking-widest font-bold">Flux Coin</p>
-                     <h3 className="text-2xl font-black text-white italic tracking-tighter">FLC CARD</h3>
-                   </div>
+                   <div><p className="text-xs text-white/50 uppercase tracking-widest font-bold">Flux Coin</p><h3 className="text-2xl font-black text-white italic tracking-tighter">FLC CARD</h3></div>
                    <div className="w-10 h-8 rounded bg-yellow-500/80 shadow-inner border border-yellow-200/50" />
                  </div>
                  <div>
                    <p className="text-3xl font-bold text-white tracking-widest font-mono drop-shadow-lg">•••• 8012</p>
-                   <div className="flex justify-between mt-2">
-                     <p className="text-xs text-white/70 font-semibold">{profile?.display_name || 'USER'}</p>
-                     <p className="text-xs text-white/70 font-semibold">12/28</p>
-                   </div>
+                   <div className="flex justify-between mt-2"><p className="text-xs text-white/70 font-semibold">{profile?.display_name || 'USER'}</p><p className="text-xs text-white/70 font-semibold">12/28</p></div>
                  </div>
                  <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-tr from-transparent via-white/10 to-transparent -translate-x-full animate-[shine_3s_infinite]" />
                </motion.div>
             </div>
 
+            {/* Баланс листиков */}
             <div className="w-full max-w-md mt-4 p-4 rounded-3xl liquid-glass flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl bg-green-500/20">🍃</div>
@@ -157,10 +156,11 @@ export default function SettingsView({ onViewProfile }: any) {
               </div>
             </div>
 
+            {/* Список разделов */}
             <div className="w-full max-w-md mt-4 space-y-2">
               {[
                 { key: 'studio', icon: MusicIcon, label: 'Студия', desc: 'Загрузить свой трек' },
-                { key: 'currency', icon: LeafIcon, label: 'Валюта', desc: 'Баланс и листики' },
+                { key: 'currency', icon: LeafIcon, label: 'Валюта', desc: 'Карта FLC и листики' },
                 { key: 'appearance', icon: PaletteIcon, label: 'Темы', desc: 'Оформление' },
                 { key: 'privacy', icon: LockIcon, label: 'Приватность', desc: 'Призрак, статус' },
                 { key: 'notifications', icon: BellIcon, label: 'Уведомления', desc: 'Звуки' },
@@ -177,28 +177,20 @@ export default function SettingsView({ onViewProfile }: any) {
         </div>
       )}
 
-      {/* ПРИВАТНОСТЬ (Призрак и Публичность карты) */}
+      {/* Приватность */}
       {subPage === 'privacy' && (
         <div className="p-4">
           <button onClick={() => setSubPage('main')} className="mb-4 flex items-center gap-2" style={{ color: 'var(--app-text)' }}><BackIcon size={22} /> Назад</button>
           <h2 className="text-2xl font-bold mb-6" style={{ color: 'var(--app-text)' }}>Приватность</h2>
-          
           <div className="space-y-4">
             <div className="flex items-center justify-between p-4 rounded-2xl liquid-glass">
-              <div>
-                <p className="font-bold" style={{ color: 'var(--app-text)' }}>Режим призрака</p>
-                <p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>Скрывает ваш статус "В сети"</p>
-              </div>
+              <div><p className="font-bold" style={{ color: 'var(--app-text)' }}>Режим призрака</p><p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>Скрывает ваш статус "В сети"</p></div>
               <button onClick={toggleGhostMode} className={`w-12 h-6 rounded-full transition-colors relative ${(profile as any)?.ghost_mode ? 'bg-green-500' : 'bg-gray-600'}`}>
                 <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-all ${(profile as any)?.ghost_mode ? 'left-7' : 'left-1'}`} />
               </button>
             </div>
-
             <div className="flex items-center justify-between p-4 rounded-2xl liquid-glass">
-              <div>
-                <p className="font-bold" style={{ color: 'var(--app-text)' }}>Публичная карта FLC</p>
-                <p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>Разрешить другим видеть вашу карту</p>
-              </div>
+              <div><p className="font-bold" style={{ color: 'var(--app-text)' }}>Публичная карта FLC</p><p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>Разрешить другим видеть вашу карту</p></div>
               <button onClick={toggleFlcPrivacy} className={`w-12 h-6 rounded-full transition-colors relative ${(profile as any)?.is_flc_public ? 'bg-green-500' : 'bg-gray-600'}`}>
                 <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-all ${(profile as any)?.is_flc_public ? 'left-7' : 'left-1'}`} />
               </button>
@@ -207,7 +199,24 @@ export default function SettingsView({ onViewProfile }: any) {
         </div>
       )}
 
-      {['studio', 'appearance', 'notifications', 'currency'].includes(subPage) && (
+      {/* Темы */}
+      {subPage === 'appearance' && (
+        <div className="p-4">
+          <button onClick={() => setSubPage('main')} className="mb-4 flex items-center gap-2" style={{ color: 'var(--app-text)' }}><BackIcon size={22} /> Назад</button>
+          <h2 className="text-2xl font-bold mb-6" style={{ color: 'var(--app-text)' }}>Темы</h2>
+          <div className="grid grid-cols-3 gap-3">
+             {(['pitch_black', 'light', 'violet', 'new_year', 'halloween', 'cyberpunk'] as const).map((key) => (
+                <button key={key} onClick={() => setTheme(key)} className="p-3 rounded-2xl border flex flex-col items-center gap-2 active:scale-95 transition-transform liquid-glass" style={{ borderColor: theme === key ? 'var(--app-accent)' : 'var(--app-border)' }}>
+                  <div className="w-10 h-10 rounded-full border border-white/20" style={{ background: themes[key]?.accent || '#333' }} />
+                  <span className="text-xs text-center" style={{ color: 'var(--app-text)' }}>{key.replace('_', ' ')}</span>
+                </button>
+             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Остальные заглушки (Студия и Валюта можно оставить как было, они рабочие) */}
+      {['studio', 'currency', 'notifications'].includes(subPage) && (
         <div className="p-4">
           <button onClick={() => setSubPage('main')} className="mb-4 flex items-center gap-2" style={{ color: 'var(--app-text)' }}><BackIcon size={22} /> Назад</button>
           <h2 className="text-2xl font-bold mb-6" style={{ color: 'var(--app-text)' }}>Раздел в разработке</h2>
@@ -215,4 +224,4 @@ export default function SettingsView({ onViewProfile }: any) {
       )}
     </div>
   );
-}
+                                                                                                                                                           }
