@@ -139,4 +139,23 @@ body {
 * { -webkit-tap-highlight-color: transparent; }
 .overflow-y-auto { -webkit-overflow-scrolling: touch; scroll-behavior: smooth; }
 ::-webkit-scrollbar { width: 4px; }
-::-webkit-scrollbar-thumb { background: var(--app-border); border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: var(--app-border); border-radius: 4px; }/* --- КАРТА FLC АНИМАЦИЯ --- */
+@keyframes gradientShift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+@keyframes shine { 100% { transform: translateX(100%); } }
+
+/* --- ПАУТИНА НА ВЕСЬ ЭКРАН (ХЭЛЛОУИН) --- */
+.chat-cobweb-overlay {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0; display: none; overflow: hidden;
+}
+[data-theme="halloween"] .chat-cobweb-overlay { display: block; }
+
+.cobweb-full {
+  position: absolute; inset: -10%; /* Растягиваем за края */
+  background-image: url('data:image/svg+xml;utf8,<svg preserveAspectRatio="none" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" stroke="rgba(255,150,0,0.3)" fill="none" stroke-width="0.2"><path d="M0,0 L100,100 M0,0 L100,0 M0,0 L0,100 M0,0 L75,100 M0,0 L100,75 M0,0 L40,100 M0,0 L100,40 M0,0 L20,100 M0,0 L100,20 M0,0 L60,100 M0,0 L100,60"/><path d="M10,0 Q5,5 0,10 M25,0 Q12.5,12.5 0,25 M45,0 Q22.5,22.5 0,45 M70,0 Q35,35 0,70 M100,10 Q50,50 10,100 M100,25 Q50,62.5 25,100 M100,45 Q55,77.5 45,100 M100,70 Q65,85 70,100"/></svg>');
+  background-size: 100% 100%;
+  animation: webSway 10s ease-in-out infinite alternate;
+}
+@keyframes webSway {
+  0% { transform: rotate(0deg) scale(1); }
+  100% { transform: rotate(2deg) scale(1.05); }
+}
