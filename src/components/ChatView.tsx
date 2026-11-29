@@ -92,7 +92,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     if (!user || !peer) return;
     setIsSendingGift(true);
     try {
-      // Списание листиков и запись подарка
       const { data: profile } = await supabase.from('profiles').select('leaf_balance, display_name').eq('id', user.id).single();
       if ((profile?.leaf_balance || 0) < 8) throw new Error('Недостаточно листиков (нужно 8)');
       
@@ -108,7 +107,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
   return (
     <div className="flex flex-col h-[100dvh]" style={{ background: 'var(--app-bg)' }}>
-      {/* Шапка */}
       <div className="flex items-center justify-between px-2 py-2 border-b z-20 liquid-glass">
         <button onClick={onBack} className="p-2 rounded-full active:scale-90"><BackIcon size={24} /></button>
         <div onClick={() => onViewProfile(peer?.id)} className="flex flex-col items-center cursor-pointer">
@@ -118,7 +116,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         <button onClick={() => onCall(peer)} className="p-2 rounded-full active:scale-90"><PhoneIcon size={22} /></button>
       </div>
 
-      {/* Сообщения */}
       <div className="flex-1 overflow-y-auto p-4 relative">
         <div className="chat-cobweb-overlay"><div className="cobweb-full"></div><div className="spider">🕷️</div></div>
         <div className="flex flex-col gap-2 relative z-10">
@@ -135,7 +132,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         </div>
       </div>
 
-      {/* Меню сообщения */}
       <AnimatePresence>
         {selectedMsg && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
@@ -152,7 +148,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* Модалка подарка */}
       <AnimatePresence>
         {showGiftModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
@@ -167,7 +162,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* Поле ввода */}
       <div className="p-2 pb-safe liquid-glass flex items-center gap-2">
         <button onClick={() => imageInputRef.current?.click()} className="p-2 rounded-full active:scale-90"><ImageIcon size={24} /></button>
         <input type="file" ref={imageInputRef} hidden accept="image/*" onChange={(e) => handleFileUpload(e, 'image')} />
