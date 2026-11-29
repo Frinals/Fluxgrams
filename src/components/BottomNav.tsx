@@ -5,7 +5,7 @@ export type Tab = 'chats' | 'calls' | 'feed' | 'music' | 'settings';
 export default function BottomNav({ active, onChange, onCreatePost }: { active: Tab, onChange: (t: Tab) => void, onCreatePost: () => void }) {
   return (
     <div className="bottom-nav-floating">
-      <div className="max-w-md mx-auto px-2 py-2 rounded-[30px] liquid-glass flex justify-between items-center">
+      <div className="max-w-md mx-auto px-3 py-2 liquid-glass flex justify-between items-center rounded-[30px]">
         <NavBtn icon={<ChatIcon size={22} />} label="Чаты" isActive={active === 'chats'} onClick={() => onChange('chats')} />
         <NavBtn icon={<PhoneIcon size={22} />} label="Звонки" isActive={active === 'calls'} onClick={() => onChange('calls')} />
         
