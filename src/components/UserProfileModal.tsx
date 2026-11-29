@@ -75,11 +75,10 @@ export default function UserProfileModal({ profileId, onClose }: any) {
             <p className="text-sm py-3 px-4 rounded-2xl border bg-[#1a1a1a] text-white border-white/5">{profile?.bio || 'Пользователь пока ничего не рассказал о себе.'}</p>
           </div>
 
-          {/* МУЗЫКА (Мини-плеер в профиле) */}
+          {/* МУЗЫКА В ПРОФИЛЕ */}
           <div className="w-full max-w-md mt-6">
             <h3 className="font-bold text-lg mb-3 text-white">Музыка</h3>
             
-            {/* Если есть studio_song (одна песня) */}
             {profile?.studio_song && (
               <div onClick={() => playSong(0, profile.studio_song.url)} className="flex items-center gap-3 p-3 rounded-2xl bg-[#1a1a1a] border border-white/5 cursor-pointer mb-2">
                 <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 bg-blue-600 flex items-center justify-center text-white">
@@ -95,7 +94,6 @@ export default function UserProfileModal({ profileId, onClose }: any) {
               </div>
             )}
 
-            {/* Если есть profile_music (массив песен) */}
             {profile?.profile_music && profile.profile_music.length > 0 && (
               <div className="rounded-2xl overflow-hidden border bg-[#1a1a1a] border-white/5">
                 {profile.profile_music.map((song: any, idx: number) => (
@@ -116,7 +114,6 @@ export default function UserProfileModal({ profileId, onClose }: any) {
             <audio ref={audioRef} onEnded={() => setIsPlaying(false)} className="hidden" />
           </div>
 
-          {/* ВКЛАДКИ ПОСТЫ/ПОДАРКИ */}
           <div className="w-full max-w-md mt-8">
             <div className="flex border-b border-white/10">
               <button onClick={() => setActiveTab('posts')} className={`flex-1 py-3 font-semibold ${activeTab === 'posts' ? 'text-blue-500 border-b-2 border-blue-500' : 'text-gray-400'}`}>Посты</button>
