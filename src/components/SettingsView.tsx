@@ -2,18 +2,16 @@ import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { themes, useTheme } from '@/contexts/ThemeContext';
 import { supabase } from '@/lib/supabase';
-import { BackIcon, ImageIcon, PlayIcon, VerifiedIcon, LockIcon, BellIcon, LeafIcon, MusicIcon, ChevronRightIcon, PaletteIcon, EditIcon, XIcon } from '@/components/Icons';
-import GiftAnimation from './GiftAnimation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { BackIcon, ImageIcon, PlayIcon, VerifiedIcon, LockIcon, BellIcon, LeafIcon, MusicIcon, ChevronRightIcon, PaletteIcon, EditIcon } from '@/components/Icons';
+import { motion } from 'framer-motion';
 
-type SubPage = 'main' | 'appearance' | 'privacy' | 'notifications' | 'currency' | 'studio' | 'gifts';
+type SubPage = 'main' | 'appearance' | 'privacy' | 'notifications' | 'currency' | 'studio';
 
 export default function SettingsView({ onViewProfile }: any) {
   const { user, profile, refreshProfile, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   const [subPage, setSubPage] = useState<SubPage>('main');
   
-  // Стейты профиля
   const [isEditingName, setIsEditingName] = useState(false);
   const [isEditingUsername, setIsEditingUsername] = useState(false);
   const [editName, setEditName] = useState('');
@@ -22,26 +20,10 @@ export default function SettingsView({ onViewProfile }: any) {
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorText, setErrorText] = useState('');
 
-  // Стейты Студии
-  const [songTitle, setSongTitle] = useState('');
-  const [songArtist, setSongArtist] = useState('');
-  const [songCover, setSongCover] = useState<string | null>(null);
-  const [songBanner, setSongBanner] = useState<string | null>(null);
   const [isUploadingStudio, setIsUploadingStudio] = useState(false);
-  
-  // Стейты ПОДАРКОВ
-  const [showGiftModal, setShowGiftModal] = useState(false);
-  const [giftMessage, setGiftMessage] = useState('');
-  const [chats, setChats] = useState<any[]>([]);
-  const [selectedRecipient, setSelectedRecipient] = useState<any>(null);
-  const [isSendingGift, setIsSendingGift] = useState(false);
-  
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
-  const musicInputRef = useRef<HTMLInputElement>(null);
   const studioAudioRef = useRef<HTMLInputElement>(null);
-  const studioCoverRef = useRef<HTMLInputElement>(null);
-  const studioBannerRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (profile) {
@@ -49,21 +31,6 @@ export default function SettingsView({ onViewProfile }: any) {
       setEditUsername(profile.username || '');
     }
   }, [profile]);
-
-  // Загружаем чаты для выбора получателя подарка
-  useEffect(() => {
-    if (subPage === 'gifts' && user) {
-      const loadChats = async () => {
-        const { data } = await supabase.from('chats').select('*').or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`);
-        if (data) {
-          const peerIds = data.map(c => c.user1_id === user.id ? c.user2_id : c.user1_id);
-          const { data: peers } = await supabase.from('profiles').select('*').in('id', peerIds);
-          setChats(peers || []);
-        }
-      };
-      loadChats();
-    }
-  }, [subPage, user]);
 
   const showError = (text: string) => { setErrorText(text); setShowErrorModal(true); };
 
@@ -84,50 +51,20 @@ export default function SettingsView({ onViewProfile }: any) {
     setIsSaving(false);
   };
 
-  const handleBuyGift = async () => {
-    if (!user || !profile || !selectedRecipient) return;
-    
-    // Запрет на отправку самому себе (дублируем проверку)
-    if (selectedRecipient.id === user.id) {
-      showError('Нельзя отправить подарок самому себе!');
-      return;
-    }
+  const toggleGhostMode = async () => {
+    if (!user) return;
+    await supabase.from('profiles').update({ ghost_mode: !(profile as any)?.ghost_mode }).eq('id', user.id);
+    await refreshProfile();
+  };
 
-    const currentBalance = (profile as any).leaf_balance || 0;
-    if (currentBalance < 8) { showError('Недостаточно средств (Нужно 8 🍃)'); return; }
-
-    setIsSendingGift(true);
-    try {
-      // 1. Списываем листики
-      await supabase.from('profiles').update({ leaf_balance: currentBalance - 8 }).eq('id', user.id);
-      
-      // 2. Записываем подарок
-      const { error } = await supabase.from('gifts').insert({
-        sender_id: user.id,
-        sender_name: profile.display_name || 'Пользователь', // Сохраняем имя на случай удаления
-        receiver_id: selectedRecipient.id,
-        gift_type: 'heart_arrow',
-        message: giftMessage.trim() || 'Без сообщения'
-      });
-
-      if (error) throw error;
-
-      await refreshProfile();
-      alert(`Подарок успешно отправлен пользователю ${selectedRecipient.display_name}!`);
-      setShowGiftModal(false);
-      setGiftMessage('');
-      setSelectedRecipient(null);
-    } catch (error: any) {
-      showError('Ошибка: ' + error.message);
-    } finally {
-      setIsSendingGift(false);
-    }
+  const toggleFlcPrivacy = async () => {
+    if (!user) return;
+    await supabase.from('profiles').update({ is_flc_public: !(profile as any)?.is_flc_public }).eq('id', user.id);
+    await refreshProfile();
   };
 
   return (
     <div className="flex flex-col h-full overflow-y-auto relative pb-24" style={{ background: 'var(--app-bg)' }}>
-      
-      {/* Ошибка */}
       {showErrorModal && (
         <div className="fixed inset-0 z-[99999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm">
           <div className="rounded-3xl p-6 w-full max-w-xs text-center liquid-glass">
@@ -137,48 +74,11 @@ export default function SettingsView({ onViewProfile }: any) {
         </div>
       )}
 
-      {/* МОДАЛКА ВЫБОРА ПОЛУЧАТЕЛЯ ПОДАРКА */}
-      <AnimatePresence>
-        {showGiftModal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-end sm:items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
-            <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} className="rounded-t-3xl sm:rounded-3xl p-6 w-full max-w-md liquid-glass max-h-[80vh] flex flex-col" onClick={e => e.stopPropagation()}>
-              <div className="flex justify-between items-center mb-4">
-                <h2 className="text-xl font-bold" style={{ color: 'var(--app-text)' }}>Кому подарить?</h2>
-                <button onClick={() => setShowGiftModal(false)} style={{ color: 'var(--app-text)' }}><XIcon size={24} /></button>
-              </div>
-
-              <div className="flex justify-center mb-4">
-                <GiftAnimation size={120} />
-              </div>
-
-              <div className="overflow-y-auto flex-1 mb-4 space-y-2">
-                {chats.length === 0 && <p className="text-center text-sm" style={{ color: 'var(--app-text-muted)' }}>У вас пока нет чатов</p>}
-                {chats.map(chatPeer => (
-                  <div key={chatPeer.id} onClick={() => setSelectedRecipient(chatPeer)} className={`flex items-center gap-3 p-3 rounded-xl cursor-pointer border transition-colors ${selectedRecipient?.id === chatPeer.id ? 'border-green-500 bg-green-500/10' : 'border-transparent bg-white/5'}`}>
-                    <div className="w-10 h-10 rounded-full overflow-hidden bg-blue-500">
-                      {chatPeer.avatar_url ? <img src={chatPeer.avatar_url} className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-white font-bold">{chatPeer.display_name?.[0] || 'U'}</div>}
-                    </div>
-                    <p className="font-bold" style={{ color: 'var(--app-text)' }}>{chatPeer.display_name}</p>
-                  </div>
-                ))}
-              </div>
-
-              <input type="text" value={giftMessage} onChange={e => setGiftMessage(e.target.value)} placeholder="Текст к подарку..." className="w-full p-3 rounded-xl outline-none liquid-glass mb-4 text-sm" style={{ color: 'var(--app-text)' }} />
-
-              <button onClick={handleBuyGift} disabled={!selectedRecipient || isSendingGift} className="w-full py-4 rounded-2xl font-bold text-white disabled:opacity-50 liquid-glass flex items-center justify-center gap-2" style={{ background: 'var(--app-accent)' }}>
-                {isSendingGift ? 'Отправка...' : 'Купить за 8 🍃 и подарить'}
-              </button>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {subPage === 'main' && (
         <div>
           <div className="relative w-full h-48 cursor-pointer group" onClick={() => bannerInputRef.current?.click()}>
              {profile?.banner_url ? <img src={profile.banner_url} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-gradient-to-r from-blue-900 to-purple-900" />}
              <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"><ImageIcon size={32} className="text-white/70" /></div>
-             <input type="file" ref={bannerInputRef} hidden accept="image/*" onChange={(e) => { /* Функция загрузки баннера */ }} />
           </div>
 
           <div className="px-4 flex flex-col items-center -mt-16 relative z-10">
@@ -187,7 +87,6 @@ export default function SettingsView({ onViewProfile }: any) {
                 {profile?.avatar_url ? <img src={profile.avatar_url} className="w-full h-full object-cover" /> : profile?.display_name?.[0] || 'U'}
               </div>
               <button className="absolute bottom-1 right-1 p-2 rounded-full text-white liquid-glass"><ImageIcon size={18} /></button>
-              <input type="file" ref={avatarInputRef} hidden accept="image/*" onChange={(e) => { /* Функция загрузки аватара */ }} />
             </div>
 
             <div className="text-center mt-4 w-full max-w-sm">
@@ -221,22 +120,50 @@ export default function SettingsView({ onViewProfile }: any) {
               </div>
             </div>
 
-            <div className="w-full max-w-md mt-6 p-4 rounded-3xl liquid-glass flex items-center justify-between">
+            {/* 3D КАРТА FLC (Новая валюта) */}
+            <div className="w-full max-w-md mt-6" style={{ perspective: '1000px' }}>
+               <motion.div 
+                 whileHover={{ rotateY: 15, rotateX: 5 }} 
+                 className="w-full h-48 rounded-3xl relative overflow-hidden shadow-2xl flex flex-col justify-between p-5"
+                 style={{ 
+                   background: 'linear-gradient(135deg, #1e1b4b, #4c1d95, #831843, #1e1b4b)',
+                   backgroundSize: '300% 300%',
+                   animation: 'gradientShift 5s ease infinite',
+                   border: '1px solid rgba(255,255,255,0.2)'
+                 }}
+               >
+                 <div className="flex justify-between items-start">
+                   <div>
+                     <p className="text-xs text-white/50 uppercase tracking-widest font-bold">Flux Coin</p>
+                     <h3 className="text-2xl font-black text-white italic tracking-tighter">FLC CARD</h3>
+                   </div>
+                   <div className="w-10 h-8 rounded bg-yellow-500/80 shadow-inner border border-yellow-200/50" />
+                 </div>
+                 <div>
+                   <p className="text-3xl font-bold text-white tracking-widest font-mono drop-shadow-lg">•••• 8012</p>
+                   <div className="flex justify-between mt-2">
+                     <p className="text-xs text-white/70 font-semibold">{profile?.display_name || 'USER'}</p>
+                     <p className="text-xs text-white/70 font-semibold">12/28</p>
+                   </div>
+                 </div>
+                 <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-tr from-transparent via-white/10 to-transparent -translate-x-full animate-[shine_3s_infinite]" />
+               </motion.div>
+            </div>
+
+            <div className="w-full max-w-md mt-4 p-4 rounded-3xl liquid-glass flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl bg-green-500/20">🍃</div>
-                <div><p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>Ваш баланс</p><p className="font-bold text-xl" style={{ color: 'var(--app-text)' }}>{(profile as any)?.leaf_balance || 0} листиков</p></div>
+                <div><p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>Баланс листиков</p><p className="font-bold text-xl" style={{ color: 'var(--app-text)' }}>{(profile as any)?.leaf_balance || 0}</p></div>
               </div>
-              <button onClick={() => onViewProfile(profile?.id)} className="px-4 py-2 rounded-xl text-sm font-bold liquid-glass" style={{ color: 'var(--app-text)' }}>Профиль</button>
             </div>
 
             <div className="w-full max-w-md mt-4 space-y-2">
               {[
                 { key: 'studio', icon: MusicIcon, label: 'Студия', desc: 'Загрузить свой трек' },
-                { key: 'gifts', icon: LeafIcon, label: 'Подарки', desc: 'Магазин подарков' },
-                { key: 'currency', icon: LeafIcon, label: 'Валюта', desc: 'Баланс листиков' },
+                { key: 'currency', icon: LeafIcon, label: 'Валюта', desc: 'Баланс и листики' },
                 { key: 'appearance', icon: PaletteIcon, label: 'Темы', desc: 'Оформление' },
-                { key: 'privacy', icon: LockIcon, label: 'Приватность', desc: 'Кто может писать' },
-                { key: 'notifications', icon: BellIcon, label: 'Уведомления', desc: 'Звуки и вибрация' },
+                { key: 'privacy', icon: LockIcon, label: 'Приватность', desc: 'Призрак, статус' },
+                { key: 'notifications', icon: BellIcon, label: 'Уведомления', desc: 'Звуки' },
               ].map(({ key, icon: Icon, label, desc }) => (
                 <button key={key} onClick={() => setSubPage(key as SubPage)} className="w-full p-4 rounded-2xl liquid-glass flex items-center gap-4 active:scale-[0.98] transition-transform">
                   <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: 'var(--app-accent)', color: 'white' }}><Icon size={20} /></div>
@@ -250,32 +177,42 @@ export default function SettingsView({ onViewProfile }: any) {
         </div>
       )}
 
-      {/* ВКЛАДКА ПОДАРКОВ */}
-      {subPage === 'gifts' && (
+      {/* ПРИВАТНОСТЬ (Призрак и Публичность карты) */}
+      {subPage === 'privacy' && (
         <div className="p-4">
           <button onClick={() => setSubPage('main')} className="mb-4 flex items-center gap-2" style={{ color: 'var(--app-text)' }}><BackIcon size={22} /> Назад</button>
-          <h2 className="text-2xl font-bold mb-6" style={{ color: 'var(--app-text)' }}>Магазин подарков</h2>
+          <h2 className="text-2xl font-bold mb-6" style={{ color: 'var(--app-text)' }}>Приватность</h2>
           
-          <div className="p-6 rounded-3xl liquid-glass text-center">
-            <div className="flex justify-center mb-4">
-              <GiftAnimation size={150} />
+          <div className="space-y-4">
+            <div className="flex items-center justify-between p-4 rounded-2xl liquid-glass">
+              <div>
+                <p className="font-bold" style={{ color: 'var(--app-text)' }}>Режим призрака</p>
+                <p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>Скрывает ваш статус "В сети"</p>
+              </div>
+              <button onClick={toggleGhostMode} className={`w-12 h-6 rounded-full transition-colors relative ${(profile as any)?.ghost_mode ? 'bg-green-500' : 'bg-gray-600'}`}>
+                <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-all ${(profile as any)?.ghost_mode ? 'left-7' : 'left-1'}`} />
+              </button>
             </div>
-            <h3 className="text-xl font-bold mb-1" style={{ color: 'var(--app-text)' }}>Сердце со стрелой</h3>
-            <p className="text-sm mb-4" style={{ color: 'var(--app-text-muted)' }}>Подари это сердце другу, чтобы показать свои чувства.</p>
-            <div className="flex items-center justify-center gap-2 text-2xl font-bold mb-6" style={{ color: 'var(--app-text)' }}><span>🍃</span> 8 листиков</div>
-            <button onClick={() => setShowGiftModal(true)} className="w-full py-4 rounded-2xl font-bold text-white liquid-glass active:scale-95" style={{ background: 'var(--app-accent)' }}>Подарить</button>
+
+            <div className="flex items-center justify-between p-4 rounded-2xl liquid-glass">
+              <div>
+                <p className="font-bold" style={{ color: 'var(--app-text)' }}>Публичная карта FLC</p>
+                <p className="text-xs" style={{ color: 'var(--app-text-muted)' }}>Разрешить другим видеть вашу карту</p>
+              </div>
+              <button onClick={toggleFlcPrivacy} className={`w-12 h-6 rounded-full transition-colors relative ${(profile as any)?.is_flc_public ? 'bg-green-500' : 'bg-gray-600'}`}>
+                <div className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-all ${(profile as any)?.is_flc_public ? 'left-7' : 'left-1'}`} />
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* СТУДИЯ И ОСТАЛЬНЫЕ ЭКРАНЫ (Оставил как было, чтобы не раздувать код) */}
-      {['studio', 'appearance', 'privacy', 'notifications', 'currency'].includes(subPage) && (
+      {['studio', 'appearance', 'notifications', 'currency'].includes(subPage) && (
         <div className="p-4">
           <button onClick={() => setSubPage('main')} className="mb-4 flex items-center gap-2" style={{ color: 'var(--app-text)' }}><BackIcon size={22} /> Назад</button>
           <h2 className="text-2xl font-bold mb-6" style={{ color: 'var(--app-text)' }}>Раздел в разработке</h2>
         </div>
       )}
-
     </div>
   );
 }
