@@ -386,4 +386,4 @@ export default function SettingsView({ onViewProfile }: any) {
       )}
     </div>
   );
-                  }
+}
