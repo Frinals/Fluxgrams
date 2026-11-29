@@ -22,7 +22,7 @@ export function useCall() {
     const channel = supabase.channel(`calls:${user.id}`);
     
     channel.on('broadcast', { event: 'incoming_call' }, async (payload) => {
-      if (callStateRef.current !== 'idle') return; // Игнорируем, если заняты
+      if (callStateRef.current !== 'idle') return;
       remoteOfferRef.current = payload.payload.sdp;
       const { data } = await supabase.from('profiles').select('*').eq('id', payload.payload.from).single();
       setRemotePeer(data || { id: payload.payload.from, display_name: 'Пользователь' });
@@ -33,7 +33,6 @@ export function useCall() {
       setCallState('active');
       if (pcRef.current) {
         await pcRef.current.setRemoteDescription(new RTCSessionDescription(payload.payload.sdp));
-        // Применяем накопленные ICE-кандидаты
         iceCandidatesQueue.current.forEach(c => pcRef.current?.addIceCandidate(c));
         iceCandidatesQueue.current = [];
       }
@@ -57,11 +56,15 @@ export function useCall() {
     if (!user) return;
     setCallState('calling');
     setRemotePeer(peer);
+    
+    // Запрашиваем микрофон
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     setLocalStream(stream);
     
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
     pcRef.current = pc;
+    
+    // Важно: добавляем аудиотреки в соединение
     stream.getTracks().forEach(track => pc.addTrack(track, stream));
     
     pc.onicecandidate = (event) => {
@@ -71,6 +74,9 @@ export function useCall() {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     
+    // Записываем в историю
+    await supabase.from('call_history').insert({ caller_id: user.id, receiver_id: peer.id, status: 'outgoing' });
+
     const peerChannel = supabase.channel(`calls:${peer.id}`);
     peerChannel.subscribe((status) => {
       if (status === 'SUBSCRIBED') peerChannel.send({ type: 'broadcast', event: 'incoming_call', payload: { from: user.id, sdp: offer } });
@@ -80,11 +86,13 @@ export function useCall() {
   const acceptCall = useCallback(async () => {
     if (!remotePeer || !user || !remoteOfferRef.current) return;
     setCallState('active');
+    
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     setLocalStream(stream);
     
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
     pcRef.current = pc;
+    
     stream.getTracks().forEach(track => pc.addTrack(track, stream));
     
     pc.onicecandidate = (event) => {
@@ -101,6 +109,9 @@ export function useCall() {
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     
+    // Записываем в историю
+    await supabase.from('call_history').insert({ caller_id: remotePeer.id, receiver_id: user.id, status: 'incoming' });
+
     const callerChannel = supabase.channel(`calls:${remotePeer.id}`);
     callerChannel.subscribe(s => s === 'SUBSCRIBED' && callerChannel.send({ type: 'broadcast', event: 'call_accepted', payload: { sdp: answer } }));
   }, [remotePeer, user]);
