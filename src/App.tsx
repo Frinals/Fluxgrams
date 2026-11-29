@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
@@ -13,7 +13,7 @@ import UserProfileModal from '@/components/UserProfileModal';
 import FeedView from '@/components/FeedView';
 import CallsView from '@/components/CallsView';
 import CallScreen from '@/components/CallScreen';
-import MusicView from '@/components/MusicView'; // <-- ДОБАВИЛИ МУЗЫКУ
+import MusicView from '@/components/MusicView';
 import { useCall } from '@/hooks/useCall';
 import { useNotifications } from '@/hooks/useNotifications';
 
@@ -43,10 +43,19 @@ function MessengerApp() {
   useNotifications();
   const { callState, remotePeer, isMuted, startCall, acceptCall, endCall, toggleMute } = useCall();
 
-  // Имитация входящего звонка для теста баннера
-  const simulateIncoming = useCallback(() => {
-    window.dispatchEvent(new CustomEvent('fakeIncomingCall'));
-  }, []);
+  // --- ЗВУК РИНГТОНА ---
+  const ringtoneRef = useRef<HTMLAudioElement>(null);
+  
+  useEffect(() => {
+    if (callState === 'incoming' && ringtoneRef.current) {
+      // Воспроизводим звук, если звонок входящий
+      ringtoneRef.current.play().catch(e => console.log('Автовоспроизведение заблокировано браузером:', e));
+    } else if (ringtoneRef.current) {
+      // Останавливаем звук в любом другом состоянии
+      ringtoneRef.current.pause();
+      ringtoneRef.current.currentTime = 0;
+    }
+  }, [callState]);
 
   const handleOpenProfile = useCallback((id: string) => setViewingProfileId(id), []);
   const handleOpenChat = useCallback((chatId: string, peer: any) => setOpenChat({ chatId, peer }), []);
@@ -74,6 +83,9 @@ function MessengerApp() {
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden relative" style={{ background: 'var(--app-bg)' }}>
       
+      {/* Скрытый плеер для рингтона */}
+      <audio ref={ringtoneRef} src="https://actions.google.com/sounds/v1/alarms/phone_alerts_and_ringtones.ogg" loop className="hidden" />
+
       {/* 1. БАННЕР ВХОДЯЩЕГО ЗВОНКА (Сверху экрана) */}
       <AnimatePresence>
         {callState === 'incoming' && (
@@ -88,8 +100,8 @@ function MessengerApp() {
               </div>
             </div>
             <div className="flex gap-2">
-              <button onClick={endCall} className="w-11 h-11 rounded-full bg-red-500 flex items-center justify-center text-white active:scale-90">✖</button>
-              <button onClick={acceptCall} className="w-11 h-11 rounded-full bg-green-500 flex items-center justify-center text-white active:scale-90">📞</button>
+              <button onClick={endCall} className="w-11 h-11 rounded-full bg-red-500 flex items-center justify-center text-white active:scale-90 transition-transform">✖</button>
+              <button onClick={acceptCall} className="w-11 h-11 rounded-full bg-green-500 flex items-center justify-center text-white active:scale-90 transition-transform">📞</button>
             </div>
           </motion.div>
         )}
@@ -116,9 +128,9 @@ function MessengerApp() {
         ) : (
           <>
             {activeTab === 'chats' && <ChatList onOpenChat={handleOpenChat} onViewProfile={handleOpenProfile} />}
-            {activeTab === 'calls' && <CallsView onTestBanner={simulateIncoming} />}
+            {activeTab === 'calls' && <CallsView />} {/* Убрали onTestBanner, так как тест больше не нужен */}
             {activeTab === 'feed' && <FeedView onViewProfile={handleOpenProfile} />}
-            {activeTab === 'music' && <MusicView />} {/* <-- НОВАЯ ВКЛАДКА МУЗЫКИ */}
+            {activeTab === 'music' && <MusicView />}
             {activeTab === 'settings' && <SettingsView onViewProfile={handleOpenProfile} />}
           </>
         )}
