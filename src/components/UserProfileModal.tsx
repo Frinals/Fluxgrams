@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import { PlayIcon, PauseIcon, VerifiedIcon, XIcon } from '@/components/Icons';
+import GiftAnimation from './GiftAnimation';
 
 export default function UserProfileModal({ profileId, onClose }: any) {
   const [profile, setProfile] = useState<any>(null);
@@ -11,6 +12,7 @@ export default function UserProfileModal({ profileId, onClose }: any) {
   
   const [activeTab, setActiveTab] = useState<'posts' | 'gifts'>('posts');
   const [userPosts, setUserPosts] = useState<any[]>([]);
+  const [userGifts, setUserGifts] = useState<any[]>([]);
   
   const audioRef = useRef<HTMLAudioElement>(null);
 
@@ -22,6 +24,9 @@ export default function UserProfileModal({ profileId, onClose }: any) {
       
       const { data: postsData } = await supabase.from('user_posts').select('*').eq('user_id', profileId).order('created_at', { ascending: false });
       if (postsData) setUserPosts(postsData);
+
+      const { data: giftsData } = await supabase.from('gifts').select('*').eq('receiver_id', profileId).order('created_at', { ascending: false });
+      if (giftsData) setUserGifts(giftsData);
       
       setLoading(false);
     };
@@ -69,7 +74,7 @@ export default function UserProfileModal({ profileId, onClose }: any) {
           <div className="text-center mt-3 w-full max-w-md">
             <div className="flex items-center justify-center gap-1">
               <h2 className="text-2xl font-bold text-white">{profile?.display_name || 'User'}</h2>
-              {profile?.is_verified && <VerifiedIcon size={22} className="text-blue-500" />}
+              {profile?.is_verified && <VerifiedIcon size={22} className="text-green-500" />}
             </div>
             <p className="text-[15px] mb-3 text-gray-400">@{profile?.username || 'user'}</p>
             <p className="text-sm py-3 px-4 rounded-2xl border bg-[#1a1a1a] text-white border-white/5">{profile?.bio || 'Пользователь пока ничего не рассказал о себе.'}</p>
@@ -78,7 +83,6 @@ export default function UserProfileModal({ profileId, onClose }: any) {
           {/* МУЗЫКА В ПРОФИЛЕ */}
           <div className="w-full max-w-md mt-6">
             <h3 className="font-bold text-lg mb-3 text-white">Музыка</h3>
-            
             {profile?.studio_song && (
               <div onClick={() => playSong(0, profile.studio_song.url)} className="flex items-center gap-3 p-3 rounded-2xl bg-[#1a1a1a] border border-white/5 cursor-pointer mb-2">
                 <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 bg-blue-600 flex items-center justify-center text-white">
@@ -93,27 +97,10 @@ export default function UserProfileModal({ profileId, onClose }: any) {
                 </button>
               </div>
             )}
-
-            {profile?.profile_music && profile.profile_music.length > 0 && (
-              <div className="rounded-2xl overflow-hidden border bg-[#1a1a1a] border-white/5">
-                {profile.profile_music.map((song: any, idx: number) => (
-                  <div key={idx} onClick={() => playSong(idx + 1, song.url)} className="flex items-center gap-3 p-4 cursor-pointer border-b border-white/5 last:border-0 hover:bg-white/5">
-                    <div className="w-10 h-10 rounded-full flex items-center justify-center text-white flex-shrink-0 bg-blue-500">
-                      {playingIndex === idx + 1 && isPlaying ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
-                    </div>
-                    <div className="flex-1 min-w-0"><p className="text-[15px] font-medium truncate text-white">{song.title}</p></div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {!profile?.studio_song && (!profile?.profile_music || profile.profile_music.length === 0) && (
-               <p className="p-4 text-center text-sm text-gray-500 bg-[#1a1a1a] rounded-2xl">Нет добавленных треков</p>
-            )}
-            
             <audio ref={audioRef} onEnded={() => setIsPlaying(false)} className="hidden" />
           </div>
 
+          {/* ВКЛАДКИ ПОСТЫ/ПОДАРКИ */}
           <div className="w-full max-w-md mt-8">
             <div className="flex border-b border-white/10">
               <button onClick={() => setActiveTab('posts')} className={`flex-1 py-3 font-semibold ${activeTab === 'posts' ? 'text-blue-500 border-b-2 border-blue-500' : 'text-gray-400'}`}>Посты</button>
@@ -131,7 +118,15 @@ export default function UserProfileModal({ profileId, onClose }: any) {
                 </div>
               )}
               {activeTab === 'gifts' && (
-                <div className="text-center py-6"><p className="text-sm text-gray-500">Пока нет подарков 🎁</p></div>
+                <div className="grid grid-cols-2 gap-4">
+                  {userGifts.map(gift => (
+                    <div key={gift.id} className="p-4 rounded-2xl bg-[#1a1a1a] border border-white/5 flex flex-col items-center text-center">
+                      <GiftAnimation size={80} />
+                      <p className="text-xs mt-2 text-gray-400">От: {gift.sender_name}</p>
+                    </div>
+                  ))}
+                  {userGifts.length === 0 && <p className="text-center col-span-2 py-6 text-sm text-gray-500">Пока нет подарков 🎁</p>}
+                </div>
               )}
             </div>
           </div>
