@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon } from '@/components/Icons';
+import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon, VerifiedIcon } from '@/components/Icons';
 import GiftAnimation from './GiftAnimation';
 
 export default function ChatView({ chatId, peer, group, onBack, onCall, onViewProfile }: any) {
@@ -11,11 +11,16 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const [input, setInput] = useState('');
   const [selectedMsg, setSelectedMsg] = useState<any | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  
+  // Стейты для подарков
   const [showGiftModal, setShowGiftModal] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [isSendingGift, setIsSendingGift] = useState(false);
+
+  // Стейт для галочки
+  const [showVerifiedModal, setShowVerifiedModal] = useState(false);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  
   const imageInputRef = useRef<HTMLInputElement>(null);
   const musicInputRef = useRef<HTMLInputElement>(null);
 
@@ -54,10 +59,12 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     if (!input.trim() || !user) return;
     const text = input;
     setInput('');
+    
     if (isEditing && selectedMsg) {
       await supabase.from('messages').update({ content: text }).eq('id', selectedMsg.id);
       setIsEditing(false); setSelectedMsg(null); return;
     }
+
     const tempId = `temp-${Date.now()}`;
     setMessages(prev => [...prev, { id: tempId, sender_id: user.id, content: text, created_at: new Date().toISOString() }]);
     const { data } = await supabase.from('messages').insert({ sender_id: user.id, content: text, chat_id: chatId, group_id: group?.id }).select().single();
@@ -107,31 +114,70 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
   return (
     <div className="flex flex-col h-[100dvh]" style={{ background: 'var(--app-bg)' }}>
+      
+      {/* МОДАЛКА ГАЛОЧКИ */}
+      <AnimatePresence>
+        {showVerifiedModal && (
+          <div className="fixed inset-0 z-[99999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setShowVerifiedModal(false)}>
+            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="rounded-3xl p-6 w-full max-w-xs text-center liquid-glass" onClick={e => e.stopPropagation()}>
+              <div className="text-5xl mb-4">✅</div>
+              <h3 className="font-bold text-lg mb-2" style={{ color: 'var(--app-text)' }}>Подтвержденный аккаунт</h3>
+              <p className="text-sm mb-6" style={{ color: 'var(--app-text-muted)' }}>Данный аккаунт подтверждён приложением Flux.</p>
+              <button onClick={() => setShowVerifiedModal(false)} className="w-full py-3 rounded-xl font-bold text-white" style={{ background: 'var(--app-accent)' }}>Понятно</button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Шапка */}
       <div className="flex items-center justify-between px-2 py-2 border-b z-20 liquid-glass">
-        <button onClick={onBack} className="p-2 rounded-full active:scale-90"><BackIcon size={24} /></button>
+        <button onClick={onBack} className="p-2 rounded-full active:scale-90 transition-transform"><BackIcon size={24} /></button>
         <div onClick={() => onViewProfile(peer?.id)} className="flex flex-col items-center cursor-pointer">
-          <div className="w-10 h-10 rounded-full overflow-hidden mb-1">{peer?.avatar_url ? <img src={peer.avatar_url} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-blue-500 flex items-center justify-center text-white font-bold">{peer?.display_name?.[0] || 'U'}</div>}</div>
-          <p className="font-semibold text-[15px] leading-tight">{peer?.display_name}</p>
+          <div className="w-10 h-10 rounded-full overflow-hidden mb-1">
+            {peer?.avatar_url ? <img src={peer.avatar_url} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-blue-500 flex items-center justify-center text-white font-bold">{peer?.display_name?.[0] || 'U'}</div>}
+          </div>
+          <div className="flex items-center gap-1">
+            <p className="font-semibold text-[15px] leading-tight">{peer?.display_name}</p>
+            {peer?.is_verified && (
+              <button onClick={(e) => { e.stopPropagation(); setShowVerifiedModal(true); }}>
+                <VerifiedIcon size={16} className="text-green-500" />
+              </button>
+            )}
+          </div>
         </div>
-        <button onClick={() => onCall(peer)} className="p-2 rounded-full active:scale-90"><PhoneIcon size={22} /></button>
+        <button onClick={() => onCall(peer)} className="p-2 rounded-full active:scale-90 transition-transform"><PhoneIcon size={22} /></button>
       </div>
 
+      {/* Сообщения */}
       <div className="flex-1 overflow-y-auto p-4 relative">
         <div className="chat-cobweb-overlay"><div className="cobweb-full"></div><div className="spider">🕷️</div></div>
         <div className="flex flex-col gap-2 relative z-10">
-          {messages.map(msg => (
-            <div key={msg.id} className={`flex ${msg.sender_id === user?.id ? 'justify-end' : 'justify-start'}`}>
-              <div onClick={() => !msg.is_deleted && setSelectedMsg(msg)} className={`max-w-[80%] rounded-2xl px-4 py-2 shadow-sm ${msg.is_deleted ? 'italic opacity-50' : ''}`} style={{ background: msg.sender_id === user?.id ? 'var(--app-accent)' : 'var(--app-surface)', color: msg.sender_id === user?.id ? '#fff' : 'var(--app-text)' }}>
-                {msg.media_type === 'image' && msg.media_url && <img src={msg.media_url} className="rounded-xl max-w-full max-h-60 mb-2 object-cover" />}
-                {msg.media_type === 'audio' && msg.media_url && <audio controls src={msg.media_url} className="mb-2 w-48" />}
-                <p className="break-words text-[15px]">{msg.content}</p>
-              </div>
-            </div>
-          ))}
+          <AnimatePresence initial={false}>
+            {messages.map(msg => (
+              <motion.div 
+                key={msg.id} 
+                initial={{ opacity: 0, y: 20, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ type: 'spring', damping: 20, stiffness: 300 }}
+                className={`flex ${msg.sender_id === user?.id ? 'justify-end' : 'justify-start'}`}
+              >
+                <div 
+                  onClick={() => !msg.is_deleted && setSelectedMsg(msg)} 
+                  className={`max-w-[80%] rounded-2xl px-4 py-2 shadow-sm ${msg.is_deleted ? 'italic opacity-50' : ''}`} 
+                  style={{ background: msg.sender_id === user?.id ? 'var(--app-accent)' : 'var(--app-surface)', color: msg.sender_id === user?.id ? '#fff' : 'var(--app-text)' }}
+                >
+                  {msg.media_type === 'image' && msg.media_url && <img src={msg.media_url} className="rounded-xl max-w-full max-h-60 mb-2 object-cover" />}
+                  {msg.media_type === 'audio' && msg.media_url && <audio controls src={msg.media_url} className="mb-2 w-48" />}
+                  <p className="break-words text-[15px]">{msg.content}</p>
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
           <div ref={messagesEndRef} />
         </div>
       </div>
 
+      {/* Меню сообщения */}
       <AnimatePresence>
         {selectedMsg && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
@@ -148,6 +194,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
+      {/* Модалка подарка */}
       <AnimatePresence>
         {showGiftModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
@@ -162,14 +209,15 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
+      {/* Панель ввода (Аккуратная, не обрезанная) */}
       <div className="p-2 pb-safe liquid-glass flex items-center gap-2">
-        <button onClick={() => imageInputRef.current?.click()} className="p-2 rounded-full active:scale-90"><ImageIcon size={24} /></button>
+        <button onClick={() => imageInputRef.current?.click()} className="p-2 rounded-full active:scale-90 text-white/70"><ImageIcon size={24} /></button>
         <input type="file" ref={imageInputRef} hidden accept="image/*" onChange={(e) => handleFileUpload(e, 'image')} />
-        <button onClick={() => musicInputRef.current?.click()} className="p-2 rounded-full active:scale-90"><MusicIcon size={24} /></button>
+        <button onClick={() => musicInputRef.current?.click()} className="p-2 rounded-full active:scale-90 text-white/70"><MusicIcon size={24} /></button>
         <input type="file" ref={musicInputRef} hidden accept="audio/*" onChange={(e) => handleFileUpload(e, 'audio')} />
-        <button onClick={() => setShowGiftModal(true)} className="p-2 rounded-full active:scale-90"><GiftIcon size={24} /></button>
+        <button onClick={() => setShowGiftModal(true)} className="p-2 rounded-full active:scale-90 text-white/70"><GiftIcon size={24} /></button>
         <input type="text" value={input} onChange={e => setInput(e.target.value)} placeholder="Сообщение..." className="flex-1 px-4 py-2.5 rounded-2xl outline-none" style={{ background: 'rgba(0,0,0,0.2)', color: 'var(--app-text)' }} />
-        <button onClick={handleSend} className="p-2.5 rounded-full text-white active:scale-90" style={{ background: 'var(--app-accent)' }}><SendIcon size={20} /></button>
+        <button onClick={handleSend} className="p-2.5 rounded-full text-white active:scale-90 transition-transform" style={{ background: 'var(--app-accent)' }}><SendIcon size={20} /></button>
       </div>
     </div>
   );
