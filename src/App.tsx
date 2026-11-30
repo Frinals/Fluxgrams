@@ -43,15 +43,12 @@ function MessengerApp() {
   useNotifications();
   const { callState, remotePeer, isMuted, startCall, acceptCall, endCall, toggleMute } = useCall();
 
-  // --- ЗВУК РИНГТОНА ---
+  // --- ЗВУК РИНГТОНА ПРИ ВХОДЯЩЕМ ЗВОНКЕ ---
   const ringtoneRef = useRef<HTMLAudioElement>(null);
-  
   useEffect(() => {
     if (callState === 'incoming' && ringtoneRef.current) {
-      // Воспроизводим звук, если звонок входящий
-      ringtoneRef.current.play().catch(e => console.log('Автовоспроизведение заблокировано браузером:', e));
+      ringtoneRef.current.play().catch(e => console.log('Звук заблокирован браузером:', e));
     } else if (ringtoneRef.current) {
-      // Останавливаем звук в любом другом состоянии
       ringtoneRef.current.pause();
       ringtoneRef.current.currentTime = 0;
     }
@@ -67,13 +64,13 @@ function MessengerApp() {
     setPostText(''); 
     setShowPostModal(false);
     setIsPosting(false);
-    setViewingProfileId(user.id); // Открываем свой профиль после поста
+    setViewingProfileId(user.id);
   };
 
   // Красивый экран загрузки (не дает зависнуть на мобильном интернете)
   if (loading) return (
     <div className="h-[100dvh] flex flex-col items-center justify-center bg-black">
-      <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+      <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
       <p className="text-white font-bold text-lg">Подключение...</p>
     </div>
   );
@@ -89,10 +86,10 @@ function MessengerApp() {
       {/* 1. БАННЕР ВХОДЯЩЕГО ЗВОНКА (Сверху экрана) */}
       <AnimatePresence>
         {callState === 'incoming' && (
-          <motion.div initial={{ y: -100 }} animate={{ y: 0 }} exit={{ y: -100 }} className="fixed top-4 left-4 right-4 z-[99999] rounded-3xl p-4 shadow-2xl flex items-center justify-between liquid-glass">
+          <motion.div initial={{ y: -100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -100, opacity: 0 }} className="fixed top-4 left-4 right-4 z-[99999] rounded-3xl p-4 shadow-2xl flex items-center justify-between liquid-glass">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold text-xl">
-                {remotePeer?.avatar_url ? <img src={remotePeer.avatar_url} className="w-full h-full rounded-full object-cover" /> : (remotePeer?.display_name || 'U')[0]}
+              <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold text-xl overflow-hidden">
+                {remotePeer?.avatar_url ? <img src={remotePeer.avatar_url} className="w-full h-full object-cover" /> : (remotePeer?.display_name || 'U')[0]}
               </div>
               <div>
                 <p className="font-bold" style={{ color: 'var(--app-text)' }}>{remotePeer?.display_name || 'Пользователь'}</p>
@@ -114,29 +111,40 @@ function MessengerApp() {
         )}
       </AnimatePresence>
 
-      {/* 3. ОСНОВНОЙ КОНТЕНТ */}
+      {/* 3. ОСНОВНОЙ КОНТЕНТ (С ПЛАВНЫМ ПЕРЕКЛЮЧЕНИЕМ) */}
       <div className="flex-1 relative overflow-hidden">
-        {openChat ? (
-          <ChatView 
-            chatId={openChat.chatId} 
-            peer={openChat.peer} 
-            group={null} 
-            onBack={() => setOpenChat(null)} 
-            onCall={() => startCall(openChat.peer)} 
-            onViewProfile={handleOpenProfile} 
-          />
-        ) : (
-          <>
-            {activeTab === 'chats' && <ChatList onOpenChat={handleOpenChat} onViewProfile={handleOpenProfile} />}
-            {activeTab === 'calls' && <CallsView />} {/* Убрали onTestBanner, так как тест больше не нужен */}
-            {activeTab === 'feed' && <FeedView onViewProfile={handleOpenProfile} />}
-            {activeTab === 'music' && <MusicView />}
-            {activeTab === 'settings' && <SettingsView onViewProfile={handleOpenProfile} />}
-          </>
-        )}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={openChat ? `chat-${openChat.chatId}` : activeTab}
+            initial={{ opacity: 0, scale: 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="h-full w-full absolute inset-0"
+          >
+            {openChat ? (
+              <ChatView 
+                chatId={openChat.chatId} 
+                peer={openChat.peer} 
+                group={null} 
+                onBack={() => setOpenChat(null)} 
+                onCall={() => startCall(openChat.peer)} 
+                onViewProfile={handleOpenProfile} 
+              />
+            ) : (
+              <>
+                {activeTab === 'chats' && <ChatList onOpenChat={handleOpenChat} onViewProfile={handleOpenProfile} />}
+                {activeTab === 'calls' && <CallsView />}
+                {activeTab === 'feed' && <FeedView onViewProfile={handleOpenProfile} />}
+                {activeTab === 'music' && <MusicView />}
+                {activeTab === 'settings' && <SettingsView onViewProfile={handleOpenProfile} />}
+              </>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
-      {/* 4. НИЖНЯЯ ПАНЕЛЬ */}
+      {/* 4. НИЖНЯЯ ПАНЕЛЬ (ПЛАВАЮЩАЯ) */}
       {!openChat && <BottomNav active={activeTab} onChange={setActiveTab} onCreatePost={() => setShowPostModal(true)} />}
 
       {/* 5. МОДАЛКА ПРОФИЛЯ */}
