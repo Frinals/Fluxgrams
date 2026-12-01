@@ -9,7 +9,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     autoRefreshToken: true,
   },
   realtime: {
-    worker: true, // Важно для мобильных сетей
+    worker: true, 
   }
 });
 
