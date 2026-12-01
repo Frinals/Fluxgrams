@@ -12,41 +12,39 @@ export default function SettingsView({ onViewProfile }: any) {
   const { user, profile, refreshProfile, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   const [subPage, setSubPage] = useState<SubPage>('main');
-  
+
   // Стейты для редактирования профиля
   const [editName, setEditName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editBio, setEditBio] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  
-{/* Стейт для темы карты */}
-const [flcTheme, setFlcTheme] = useState('default');
 
-useEffect(() => {
-  if (profile) {
-    setFlcTheme((profile as any)?.flc_theme || 'default');
-  }
-}, [profile]);
+  // Стейты для темы карты
+  const [flcTheme, setFlcTheme] = useState('default');
+  const [isEditingFlcText, setIsEditingFlcText] = useState(false);
+  const [editFlcText, setEditFlcText] = useState('');
 
-const handleThemeChange = async (theme: string) => {
-  setFlcTheme(theme);
-  await supabase.from('profiles').update({ flc_theme: theme }).eq('id', user.id);
-  await refreshProfile();
-};
+  useEffect(() => {
+    if (profile) {
+      setFlcTheme((profile as any)?.flc_theme || 'default');
+      setEditFlcText((profile as any)?.flc_custom_text || 'FLC CARD');
+    }
+  }, [profile]);
 
-// ... В JSX (под картой):
-<div className="flex justify-center gap-3 mt-4 mb-4">
-  {['default', 'snow', 'black'].map(t => (
-    <button 
-      key={t} 
-      onClick={() => handleThemeChange(t)} 
-      className={`w-8 h-8 rounded-full border-2 ${flcTheme === t ? 'border-green-500' : 'border-transparent'}`}
-      style={{ 
-        background: t === 'default' ? 'linear-gradient(135deg, #4c1d95, #831843)' : t === 'snow' ? 'linear-gradient(135deg, #bae6fd, #ffffff)' : '#111' 
-      }}
-    />
-  ))}
-</div>
+  const handleThemeChange = async (theme: string) => {
+    if (!user) return;
+    setFlcTheme(theme);
+    await supabase.from('profiles').update({ flc_theme: theme }).eq('id', user.id);
+    await refreshProfile();
+  };
+
+  // Цвета карты в зависимости от темы
+  const cardThemes: Record<string, string> = {
+    default: 'linear-gradient(135deg, #1e1b4b, #4c1d95, #831843, #1e1b4b)',
+    snow: 'linear-gradient(135deg, #0369a1, #7dd3fc, #e0f2fe, #0369a1)',
+    black: 'linear-gradient(135deg, #09090b, #27272a, #09090b)',
+  };
+
   // Модалки
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorText, setErrorText] = useState('');
@@ -76,7 +74,6 @@ const handleThemeChange = async (theme: string) => {
       setEditName(profile.display_name || '');
       setEditUsername(profile.username || '');
       setEditBio(profile.bio || '');
-      setEditFlcText((profile as any)?.flc_custom_text || 'FLC CARD');
     }
   }, [profile]);
 
@@ -99,18 +96,18 @@ const handleThemeChange = async (theme: string) => {
     setIsSaving(true);
     const cleanUsername = editUsername.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
     if (cleanUsername.length < 3) { showError('Минимум 3 символа в юзернейме'); setIsSaving(false); return; }
-    
-    const { error } = await supabase.from('profiles').update({ 
-      display_name: editName.trim(), 
+
+    const { error } = await supabase.from('profiles').update({
+      display_name: editName.trim(),
       username: cleanUsername,
       bio: editBio.trim()
     }).eq('id', user.id);
 
-    if (error) { 
-      showError(error.code === '23505' ? 'Данный юз занят' : 'Ошибка: ' + error.message); 
-    } else { 
-      await refreshProfile(); 
-      setSubPage('main'); 
+    if (error) {
+      showError(error.code === '23505' ? 'Данный юз занят' : 'Ошибка: ' + error.message);
+    } else {
+      await refreshProfile();
+      setSubPage('main');
     }
     setIsSaving(false);
   };
@@ -127,7 +124,7 @@ const handleThemeChange = async (theme: string) => {
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'avatar' | 'banner') => {
     const file = e.target.files?.[0];
     if (!file || !user) return;
-    setIsSaving(true); 
+    setIsSaving(true);
     const fileName = `profile/${user.id}/${type}_${Date.now()}.${file.name.split('.').pop()}`;
     const { error } = await supabase.storage.from('media').upload(fileName, file);
     if (error) { showError('Ошибка: ' + error.message); setIsSaving(false); return; }
@@ -145,7 +142,7 @@ const handleThemeChange = async (theme: string) => {
     const { error } = await supabase.storage.from('media').upload(fileName, file);
     if (error) { showError('Ошибка: ' + error.message); return; }
     const { data } = supabase.storage.from('media').getPublicUrl(fileName);
-    
+
     if (type === 'cover') setSongCover(data.publicUrl);
     else setSongBanner(data.publicUrl);
   };
@@ -156,7 +153,7 @@ const handleThemeChange = async (theme: string) => {
     if (!file || !user) return;
     if (!songTitle.trim() || !songArtist.trim()) { showError('Введите название и исполнителя!'); return; }
     if (file.size > 20 * 1024 * 1024) { showError('Файл слишком большой (макс 20 МБ)'); return; }
-    
+
     setIsUploadingStudio(true);
     try {
       const fileName = `studio/${user.id}/track_${Date.now()}.${file.name.split('.').pop()}`;
@@ -164,24 +161,24 @@ const handleThemeChange = async (theme: string) => {
       if (uploadError) throw uploadError;
 
       const { data } = supabase.storage.from('media').getPublicUrl(fileName);
-      
+
       const parsedLyrics = songLyrics.trim().split('\n').filter(line => line.trim() !== '').map((line, index) => ({
         time: index * 4,
         text: line.trim()
       }));
 
-      const newStudioSong = { 
-        title: songTitle.trim(), 
-        artist: songArtist.trim(), 
+      const newStudioSong = {
+        title: songTitle.trim(),
+        artist: songArtist.trim(),
         url: data.publicUrl,
         cover: songCover || null,
         banner: songBanner || null,
         lyrics: parsedLyrics
       };
-      
+
       const { error: updateError } = await supabase.from('profiles').update({ studio_song: newStudioSong }).eq('id', user.id);
       if (updateError) throw updateError;
-      
+
       await refreshProfile();
       alert('Песня успешно загружена в Студию!');
     } catch (error: any) {
@@ -203,7 +200,7 @@ const handleThemeChange = async (theme: string) => {
 
   return (
     <div className="flex flex-col h-full overflow-y-auto relative pb-32" style={{ background: 'var(--app-bg)' }}>
-      
+
       {/* МОДАЛКА ОШИБКИ */}
       <AnimatePresence>
         {showErrorModal && (
@@ -240,7 +237,7 @@ const handleThemeChange = async (theme: string) => {
           </div>
 
           <div className="px-4 flex flex-col items-center -mt-16 relative z-10">
-            
+
             {/* Аватар */}
             <div className="relative cursor-pointer" onClick={() => avatarInputRef.current?.click()}>
               <div className="w-32 h-32 rounded-full border-4 overflow-hidden flex items-center justify-center text-5xl text-white font-bold liquid-glass" style={{ borderColor: 'var(--app-bg)' }}>
@@ -266,11 +263,11 @@ const handleThemeChange = async (theme: string) => {
 
             {/* 3D КАРТА FLC (Не обрезается) */}
             <div className="w-full max-w-md mt-6" style={{ perspective: '1000px' }}>
-               <motion.div 
-                 whileHover={{ rotateY: 10, rotateX: 5, scale: 1.02 }} 
+               <motion.div
+                 whileHover={{ rotateY: 10, rotateX: 5, scale: 1.02 }}
                  className="w-full h-48 rounded-3xl relative overflow-hidden shadow-2xl flex flex-col justify-between p-5 border border-white/20"
-                 style={{ 
-                   background: 'linear-gradient(135deg, #1e1b4b, #4c1d95, #831843, #1e1b4b)',
+                 style={{
+                   background: cardThemes[flcTheme] || cardThemes.default,
                    backgroundSize: '300% 300%',
                    animation: 'gradientShift 5s ease infinite',
                  }}
@@ -301,6 +298,21 @@ const handleThemeChange = async (theme: string) => {
                  </div>
                  <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-tr from-transparent via-white/10 to-transparent -translate-x-full animate-[shine_3s_infinite]" />
                </motion.div>
+            </div>
+
+            {/* ВЫБОР ТЕМЫ КАРТЫ */}
+            <div className="flex justify-center gap-3 mt-4">
+              {['default', 'snow', 'black'].map(t => (
+                <button
+                  key={t}
+                  onClick={() => handleThemeChange(t)}
+                  aria-label={t}
+                  className={`w-8 h-8 rounded-full border-2 active:scale-90 transition-transform ${flcTheme === t ? 'border-green-500' : 'border-transparent'}`}
+                  style={{
+                    background: t === 'default' ? 'linear-gradient(135deg, #4c1d95, #831843)' : t === 'snow' ? 'linear-gradient(135deg, #bae6fd, #ffffff)' : '#111'
+                  }}
+                />
+              ))}
             </div>
 
             {/* БАЛАНС ЛИСТИКОВ */}
@@ -347,7 +359,7 @@ const handleThemeChange = async (theme: string) => {
               <label className="block text-sm mb-1" style={{ color: 'var(--app-text-muted)' }}>Био (О себе)</label>
               <textarea value={editBio} onChange={e => setEditBio(e.target.value)} className="w-full p-3 rounded-xl outline-none liquid-glass h-24 resize-none" style={{ color: 'var(--app-text)' }} />
             </div>
-            
+
             <div className="flex gap-2 pt-2">
               <button onClick={() => avatarInputRef.current?.click()} className="flex-1 py-3 rounded-xl liquid-glass font-bold text-sm bg-white/5 active:scale-95 transition-transform" style={{ color: 'var(--app-text)' }}>Сменить аватар</button>
               <button onClick={() => bannerInputRef.current?.click()} className="flex-1 py-3 rounded-xl liquid-glass font-bold text-sm bg-white/5 active:scale-95 transition-transform" style={{ color: 'var(--app-text)' }}>Сменить баннер</button>
@@ -365,7 +377,7 @@ const handleThemeChange = async (theme: string) => {
         <div className="p-4 pb-24">
           <button onClick={() => setSubPage('main')} className="mb-4 flex items-center gap-2" style={{ color: 'var(--app-text)' }}><BackIcon size={22} /> Назад</button>
           <h2 className="text-2xl font-bold mb-6" style={{ color: 'var(--app-text)' }}>Мои подарки</h2>
-          
+
           <div className="grid grid-cols-2 gap-4">
             {receivedGifts.length === 0 ? (
               <div className="col-span-2 text-center py-10">
@@ -443,7 +455,7 @@ const handleThemeChange = async (theme: string) => {
                   <div><label className="block text-sm mb-1" style={{ color: 'var(--app-text-muted)' }}>Название</label><input type="text" value={songTitle} onChange={e => setSongTitle(e.target.value)} className="w-full p-3 rounded-xl outline-none liquid-glass" style={{ color: 'var(--app-text)' }} /></div>
                   <div><label className="block text-sm mb-1" style={{ color: 'var(--app-text-muted)' }}>Исполнитель</label><input type="text" value={songArtist} onChange={e => setSongArtist(e.target.value)} className="w-full p-3 rounded-xl outline-none liquid-glass" style={{ color: 'var(--app-text)' }} /></div>
                   <div><label className="block text-sm mb-1" style={{ color: 'var(--app-text-muted)' }}>Текст (каждая строка с новой)</label><textarea value={songLyrics} onChange={e => setSongLyrics(e.target.value)} className="w-full p-3 rounded-xl outline-none liquid-glass h-20 resize-none" style={{ color: 'var(--app-text)' }} /></div>
-                  
+
                   <div className="flex gap-2">
                     <button onClick={() => studioCoverRef.current?.click()} className="flex-1 p-3 rounded-xl liquid-glass text-white font-bold text-xs bg-white/5 active:scale-95 transition-transform">Обложка</button>
                     <button onClick={() => studioBannerRef.current?.click()} className="flex-1 p-3 rounded-xl liquid-glass text-white font-bold text-xs bg-white/5 active:scale-95 transition-transform">Баннер</button>
@@ -523,7 +535,7 @@ const handleThemeChange = async (theme: string) => {
         <div className="p-4 pb-24">
           <button onClick={() => setSubPage('main')} className="mb-4 flex items-center gap-2" style={{ color: 'var(--app-text)' }}><BackIcon size={22} /> Назад</button>
           <h2 className="text-2xl font-bold mb-6" style={{ color: 'var(--app-text)' }}>Валюта</h2>
-          
+
           <div className="p-6 rounded-3xl liquid-glass text-center mb-4">
             <div className="text-6xl mb-4">🍃</div>
             <p className="text-4xl font-bold mb-2" style={{ color: 'var(--app-text)' }}>{(profile as any)?.leaf_balance || 0}</p>
