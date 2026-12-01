@@ -535,4 +535,4 @@ const handleThemeChange = async (theme: string) => {
 
     </div>
   );
-                }
+}
