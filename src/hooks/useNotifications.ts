@@ -8,39 +8,60 @@ export function useNotifications() {
   useEffect(() => {
     if (!user) return;
 
-    // Запрашиваем разрешение
+    // 1. Запрашиваем разрешение на уведомления
     if ('Notification' in window && Notification.permission === 'default') {
       Notification.requestPermission();
     }
 
-    const messageChannel = supabase.channel('global_notifications_messages')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload) => {
-        if (payload.new.sender_id !== user.id) {
-          const { data } = await supabase.from('profiles').select('display_name').eq('id', payload.new.sender_id).single();
-          const senderName = data?.display_name || 'Пользователь';
+    // 2. Создаём канал для прослушивания новых сообщений
+    const messageChannel = supabase
+      .channel('global_notifications_messages')
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages' },
+        async (payload) => {
+          // Игнорируем свои собственные сообщения
+          if (payload.new.sender_id === user.id) return;
 
+          // Получаем имя отправителя
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('display_name')
+            .eq('id', payload.new.sender_id)
+            .single();
+
+          const senderName = profile?.display_name || 'Пользователь';
+          const messageText = payload.new.content || 'Медиафайл';
+
+          // 3. Показываем уведомление
           if (Notification.permission === 'granted') {
-            // ИСПОЛЬЗУЕМ SERVICE WORKER ДЛЯ ФОНОВЫХ УВЕДОМЛЕНИЙ
             if ('serviceWorker' in navigator) {
-              navigator.serviceWorker.ready.then(registration => {
+              // Используем Service Worker для фоновых уведомлений
+              navigator.serviceWorker.ready.then((registration) => {
                 registration.showNotification(`Сообщение от ${senderName}`, {
-                  body: payload.new.content || 'Медиафайл',
+                  body: messageText,
                   icon: '/Fluxgram/vite.svg',
-                  tag: 'message',
-                  vibrate: [200, 100, 200] // Вибрация для телефона (если поддерживается)
+                  badge: '/Fluxgram/vite.svg',
+                  tag: 'message', // Группируем уведомления
+                  vibrate: [200, 100, 200], // Вибрация (если поддерживается)
                 } as any);
               });
             } else {
-              // Если Service Worker не поддерживается, показываем обычное
+              // Если Service Worker не поддерживается, показываем обычное уведомление
               new Notification(`Сообщение от ${senderName}`, {
-                body: payload.new.content || 'Медиафайл',
+                body: messageText,
                 icon: '/Fluxgram/vite.svg',
               });
             }
           }
         }
-      }).subscribe();
+      )
+      .subscribe((status) => {
+        // Логируем статус подписки для отладки
+        console.log('Notification channel status:', status);
+      });
 
+    // Очистка при размонтировании
     return () => {
       supabase.removeChannel(messageChannel);
     };
