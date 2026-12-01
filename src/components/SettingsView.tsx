@@ -19,10 +19,34 @@ export default function SettingsView({ onViewProfile }: any) {
   const [editBio, setEditBio] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   
-  // Стейты для FLC
-  const [isEditingFlcText, setIsEditingFlcText] = useState(false);
-  const [editFlcText, setEditFlcText] = useState('');
+{/* Стейт для темы карты */}
+const [flcTheme, setFlcTheme] = useState('default');
 
+useEffect(() => {
+  if (profile) {
+    setFlcTheme((profile as any)?.flc_theme || 'default');
+  }
+}, [profile]);
+
+const handleThemeChange = async (theme: string) => {
+  setFlcTheme(theme);
+  await supabase.from('profiles').update({ flc_theme: theme }).eq('id', user.id);
+  await refreshProfile();
+};
+
+// ... В JSX (под картой):
+<div className="flex justify-center gap-3 mt-4 mb-4">
+  {['default', 'snow', 'black'].map(t => (
+    <button 
+      key={t} 
+      onClick={() => handleThemeChange(t)} 
+      className={`w-8 h-8 rounded-full border-2 ${flcTheme === t ? 'border-green-500' : 'border-transparent'}`}
+      style={{ 
+        background: t === 'default' ? 'linear-gradient(135deg, #4c1d95, #831843)' : t === 'snow' ? 'linear-gradient(135deg, #bae6fd, #ffffff)' : '#111' 
+      }}
+    />
+  ))}
+</div>
   // Модалки
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorText, setErrorText] = useState('');
