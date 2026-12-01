@@ -19,8 +19,6 @@ export interface Profile {
   is_verified?: boolean;
   banner_url?: string | null; // НОВОЕ
   profile_music?: any[] | null; // НОВОЕ
-}
-
 export interface Chat { id: string; created_at: string; }
 export interface ChatParticipant { id: string; chat_id: string; user_id: string; last_read_at: string; }
 export interface Message { id: string; chat_id: string; group_id: string | null; sender_id: string; content: string | null; media_url: string | null; media_type: string | null; disappearing: boolean; expires_at: string | null; created_at: string; }
@@ -31,4 +29,15 @@ export interface Group { id: string; name: string; description: string | null; a
 export interface GroupMember { id: string; group_id: string; user_id: string; role: 'owner' | 'admin' | 'member'; joined_at: string; }
 export type StoryPrivacy = 'everyone' | 'contacts';
 export interface Story { id: string; user_id: string; media_url: string; media_type: 'image' | 'video'; caption: string | null; privacy: StoryPrivacy; expires_at: string; created_at: string; }
-export interface AccountSession { id: string; user_id: string; email: string; display_name: string | null; avatar_url: string | null; is_current: boolean; created_at: string; }
+export interface AccountSession { id: string; user_id: string; email: string; display_name: string | null; avatar_url: string | null; is_current: boolean; created_at: string; }import { createClient } from '@supabase/supabase-js';
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://placeholder.supabase.co';
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'placeholder';
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  realtime: {
+    worker: true, // <-- ВАЖНО: переносит heartbeat в Web Worker
+  },
+});
+
+// ... остальные интерфейсы без изменений
