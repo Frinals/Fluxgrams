@@ -60,3 +60,8 @@ body {
   animation: webSway 8s ease-in-out infinite alternate;
 }
 @keyframes webSway { 0% { transform: rotate(0deg) scale(1); } 100% { transform: rotate(2deg) scale(1.05); } }
+* {
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+}
+.overflow-y-auto { -webkit-overflow-scrolling: touch; }
