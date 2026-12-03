@@ -11,13 +11,31 @@ import ChatView from '@/components/ChatView';
 import { useCall } from '@/hooks/useCall';
 import { useNotifications } from '@/hooks/useNotifications';
 
+// Ленивая загрузка
 const SettingsView = lazy(() => import('@/components/SettingsView'));
 const UserProfileModal = lazy(() => import('@/components/UserProfileModal'));
 const FeedView = lazy(() => import('@/components/FeedView'));
 const CallsView = lazy(() => import('@/components/CallsView'));
 const CallScreen = lazy(() => import('@/components/CallScreen'));
 
-const Loading = () => <div className="h-full w-full flex items-center justify-center bg-[#0f1115]"><div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div></div>;
+const PageLoader = () => (
+  <div className="h-full w-full flex flex-col items-center justify-center" style={{ background: 'var(--app-bg)' }}>
+    <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+    <p className="text-sm font-bold" style={{ color: 'var(--app-text-muted)' }}>Загрузка...</p>
+  </div>
+);
+
+class ErrorBoundary extends React.Component<{ children: React.ReactNode, fallback?: React.ReactNode }, { hasError: boolean }> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() { return { hasError: true }; }
+  render() {
+    if (this.state.hasError) return this.props.fallback || <div className="p-4 text-center text-red-500 font-bold">Ошибка загрузки раздела</div>;
+    return this.props.children;
+  }
+}
 
 function MessengerApp() {
   const { user, loading, needsEmailVerification } = useAuth();
@@ -34,7 +52,7 @@ function MessengerApp() {
     else if (ringtoneRef.current) { ringtoneRef.current.pause(); ringtoneRef.current.currentTime = 0; }
   }, [callState]);
 
-  if (loading) return <Loading />;
+  if (loading) return <PageLoader />;
   if (!user || needsEmailVerification) return <AuthScreen />;
 
   return (
@@ -66,21 +84,20 @@ function MessengerApp() {
         </AnimatePresence>
       </Suspense>
 
+      {/* Контент вкладок */}
       <div className="flex-1 relative overflow-hidden">
-        <AnimatePresence mode="wait">
-          <motion.div key={openChat ? 'chat' : activeTab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="h-full w-full absolute inset-0">
-            {openChat ? (
-              <ChatView chatId={openChat.chatId} peer={openChat.peer} group={null} onBack={() => setOpenChat(null)} onCall={() => startCall(openChat.peer)} onViewProfile={setViewingProfileId} />
-            ) : (
-              <Suspense fallback={<Loading />}>
-                {activeTab === 'chats' && <ChatList onOpenChat={(c, p) => setOpenChat({ chatId: c, peer: p })} onViewProfile={setViewingProfileId} />}
-                {activeTab === 'calls' && <CallsView />}
-                {activeTab === 'feed' && <FeedView onViewProfile={setViewingProfileId} />}
-                {activeTab === 'settings' && <SettingsView onViewProfile={setViewingProfileId} />}
-              </Suspense>
-            )}
-          </motion.div>
-        </AnimatePresence>
+        {openChat ? (
+          <ChatView chatId={openChat.chatId} peer={openChat.peer} group={null} onBack={() => setOpenChat(null)} onCall={() => startCall(openChat.peer)} onViewProfile={setViewingProfileId} />
+        ) : (
+          <Suspense fallback={<PageLoader />}>
+            <ErrorBoundary>
+              {activeTab === 'chats' && <ChatList onOpenChat={(c, p) => setOpenChat({ chatId: c, peer: p })} onViewProfile={setViewingProfileId} />}
+              {activeTab === 'calls' && <CallsView />}
+              {activeTab === 'feed' && <FeedView onViewProfile={setViewingProfileId} />}
+              {activeTab === 'settings' && <SettingsView onViewProfile={setViewingProfileId} />}
+            </ErrorBoundary>
+          </Suspense>
+        )}
       </div>
 
       {!openChat && <BottomNav active={activeTab} onChange={setActiveTab} onCreatePost={() => {}} />}
