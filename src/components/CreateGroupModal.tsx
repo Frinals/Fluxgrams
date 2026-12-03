@@ -1,132 +1,101 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { supabase, GroupType } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { GroupIcon, ChannelIcon } from '@/components/Icons';
+import { XIcon, ImageIcon } from '@/components/Icons';
 
-interface Props {
-  type: GroupType;
-  onClose: () => void;
-  onCreated: (groupId: string, name: string, type: GroupType) => void;
-}
-
-export function CreateGroupModal({ type, onClose, onCreated }: Props) {
+export default function CreateGroupModal({ type, onClose, onSuccess }: { type: 'group' | 'channel', onClose: () => void, onSuccess: (groupId: string) => void }) {
   const { user } = useAuth();
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
+  const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !user) {
-      setError('Введите название');
-      return;
-    }
-    
+  const handleCreate = async () => {
+    if (!name.trim() || !user) return;
     setLoading(true);
-    setError(null);
+    setError('');
+
+    // Очищаем юзернейм от лишних символов (как в ТГ)
+    const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
 
     try {
-      const { data: groupData, error: groupError } = await supabase
+      const { data: newGroup, error: groupError } = await supabase
         .from('groups')
         .insert({
           name: name.trim(),
+          username: cleanUsername || null,
+          description: description.trim(),
           type: type,
-          owner_id: user.id,
-          username: type === 'channel' ? username.trim() : null
+          creator_id: user.id,
         })
         .select()
         .single();
 
-      if (groupError) throw groupError;
+      if (groupError) {
+        if (groupError.code === '23505') throw new Error('Этот юзернейм уже занят!');
+        throw groupError;
+      }
 
-      const { error: memberError } = await supabase
-        .from('group_members')
-        .insert({
-          group_id: groupData.id,
-          user_id: user.id,
-          role: 'admin'
-        });
+      // Добавляем создателя как админа
+      await supabase.from('group_members').insert({
+        group_id: newGroup.id,
+        user_id: user.id,
+        role: 'creator'
+      });
 
-      if (memberError) throw memberError;
-
-      onCreated(groupData.id, groupData.name, type);
-      onClose();
+      onSuccess(newGroup.id);
     } catch (err: any) {
-      console.error(err);
-      setError(err.message || 'Ошибка при создании');
+      setError(err.message);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <motion.div
-        initial={{ y: 100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 100, opacity: 0 }}
-        className="w-full max-w-md rounded-3xl p-6 shadow-2xl glass-panel"
-        style={{ background: 'var(--app-surface)', borderColor: 'var(--app-border)' }}
-      >
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: 'var(--app-accent-gradient)', color: '#fff' }}>
-            {type === 'channel' ? <ChannelIcon size={24} /> : <GroupIcon size={24} />}
-          </div>
-          <h2 className="text-xl font-bold" style={{ color: 'var(--app-text)' }}>
-            {type === 'channel' ? 'Новый канал' : 'Новая группа'}
-          </h2>
+    <div className="fixed inset-0 z-[99999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={onClose}>
+      <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} className="w-full max-w-md bg-[#1a1a1a] rounded-3xl overflow-hidden flex flex-col border border-white/10" onClick={e => e.stopPropagation()}>
+        
+        <div className="flex justify-between items-center p-4 border-b border-white/10">
+          <h2 className="text-xl font-bold text-white">{type === 'group' ? 'Новая группа' : 'Новый канал'}</h2>
+          <button onClick={onClose} className="p-2 rounded-full bg-white/5 text-gray-400 hover:text-white"><XIcon size={20} /></button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="p-4 space-y-4 overflow-y-auto max-h-[60vh]">
+          <div className="flex justify-center mb-4">
+             <div className="w-24 h-24 rounded-full bg-white/5 border border-white/10 border-dashed flex flex-col items-center justify-center text-gray-500 cursor-pointer hover:bg-white/10">
+                <ImageIcon size={24} />
+                <span className="text-[10px] mt-1">Аватар</span>
+             </div>
+          </div>
+
           <div>
-            <label className="block text-sm mb-1" style={{ color: 'var(--app-text-muted)' }}>Название</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Например: Друзья"
-              className="w-full px-4 py-3 rounded-xl outline-none border"
-              style={{ background: 'var(--app-bg)', borderColor: 'var(--app-border)', color: 'var(--app-text)' }}
-            />
+            <label className="block text-xs text-gray-400 mb-1 ml-1">Название</label>
+            <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full p-3 rounded-xl bg-black/30 text-white border border-white/10 outline-none focus:border-blue-500 transition-colors" placeholder="Например: Flux News" />
           </div>
 
-          {type === 'channel' && (
-            <div>
-              <label className="block text-sm mb-1" style={{ color: 'var(--app-text-muted)' }}>Юзернейм канала</label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
-                placeholder="@my_channel"
-                className="w-full px-4 py-3 rounded-xl outline-none border"
-                style={{ background: 'var(--app-bg)', borderColor: 'var(--app-border)', color: 'var(--app-text)' }}
-              />
+          <div>
+            <label className="block text-xs text-gray-400 mb-1 ml-1">Юзернейм (ссылка)</label>
+            <div className="flex items-center bg-black/30 border border-white/10 rounded-xl px-3">
+              <span className="text-gray-400">@</span>
+              <input type="text" value={username} onChange={e => setUsername(e.target.value)} className="w-full p-3 bg-transparent text-white outline-none" placeholder="flux_channel" />
             </div>
-          )}
-
-          {error && <p className="text-sm text-red-500">{error}</p>}
-
-          <div className="flex gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-3 rounded-xl font-medium border"
-              style={{ background: 'transparent', borderColor: 'var(--app-border)', color: 'var(--app-text)' }}
-            >
-              Отмена
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex-1 py-3 rounded-xl font-semibold disabled:opacity-50"
-              style={{ background: 'var(--app-accent)', color: '#fff' }}
-            >
-              {loading ? 'Создание...' : 'Создать'}
-            </button>
           </div>
-        </form>
+
+          <div>
+            <label className="block text-xs text-gray-400 mb-1 ml-1">Описание</label>
+            <textarea value={description} onChange={e => setDescription(e.target.value)} className="w-full p-3 rounded-xl bg-black/30 text-white border border-white/10 outline-none resize-none h-20 focus:border-blue-500 transition-colors" placeholder="О чем этот канал?" />
+          </div>
+
+          {error && <p className="text-red-400 text-sm text-center bg-red-500/10 p-2 rounded-lg">{error}</p>}
+        </div>
+
+        <div className="p-4 border-t border-white/10">
+          <button onClick={handleCreate} disabled={loading || !name.trim()} className="w-full py-4 rounded-xl font-bold text-white bg-blue-500 active:scale-95 transition-transform disabled:opacity-50">
+            {loading ? 'Создание...' : 'Создать'}
+          </button>
+        </div>
       </motion.div>
     </div>
   );
