@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { XIcon, EditIcon, VerifiedIcon } from '@/components/Icons';
+import { XIcon, EditIcon, VerifiedIcon, ChatIcon } from '@/components/Icons';
 
-export default function GroupProfileModal({ groupId, onClose }: { groupId: string, onClose: () => void }) {
+export default function GroupProfileModal({ groupId, onClose, onOpenChat }: { groupId: string, onClose: () => void, onOpenChat: (group: any) => void }) {
   const { user } = useAuth();
   const [group, setGroup] = useState<any>(null);
   const [membersCount, setMembersCount] = useState(0);
@@ -43,6 +43,7 @@ export default function GroupProfileModal({ groupId, onClose }: { groupId: strin
       await supabase.from('group_members').insert({ group_id: groupId, user_id: user.id, role: 'member' });
       setIsMember(true);
       setMembersCount(prev => prev + 1);
+      onOpenChat(group); // Сразу открываем чат после подписки
     }
   };
 
@@ -75,18 +76,22 @@ export default function GroupProfileModal({ groupId, onClose }: { groupId: strin
           </div>
 
           <div className="w-full mt-6 space-y-2">
+            {/* Кнопка открытия чата (если уже подписан) */}
+            {isMember && (
+              <button onClick={() => onOpenChat(group)} className="w-full py-3 rounded-xl font-bold bg-blue-500 text-white flex items-center justify-center gap-2 active:scale-95 transition-transform">
+                <ChatIcon size={18} /> {group.type === 'channel' ? 'Читать канал' : 'Открыть чат'}
+              </button>
+            )}
+
             <button onClick={toggleSubscription} className={`w-full py-3 rounded-xl font-bold transition-transform active:scale-95 ${isMember ? 'bg-white/10 text-red-500' : 'bg-blue-500 text-white'}`}>
               {isMember ? (group.type === 'channel' ? 'Отписаться' : 'Покинуть') : (group.type === 'channel' ? 'Подписаться' : 'Вступить')}
             </button>
 
             {isAdmin && (
-              <div className="pt-4 border-t border-white/10">
+              <div className="pt-4 border-t border-white/10 mt-4">
                 <p className="text-xs font-bold text-gray-500 uppercase mb-2 text-center">Управление</p>
-                <button className="w-full py-3 rounded-xl bg-white/5 text-white font-bold flex items-center justify-center gap-2 hover:bg-white/10">
-                  <EditIcon size={18} /> Редактировать (Скоро)
-                </button>
-                <button className="w-full py-3 mt-2 rounded-xl bg-white/5 text-white font-bold flex items-center justify-center gap-2 hover:bg-white/10">
-                  👥 Список участников
+                <button className="w-full py-3 rounded-xl bg-white/5 text-white font-bold flex items-center justify-center gap-2 hover:bg-white/10 active:scale-95 transition-transform">
+                  <EditIcon size={18} /> Редактировать профиль
                 </button>
               </div>
             )}
