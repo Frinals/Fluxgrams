@@ -5,19 +5,19 @@ import { ThemeProvider } from '@/contexts/ThemeContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { supabase } from '@/lib/supabase';
 
-// Легкие компоненты грузим сразу
+// Компоненты, которые грузятся сразу
 import AuthScreen from '@/components/AuthScreen';
 import BottomNav, { Tab } from '@/components/BottomNav';
 import ChatList from '@/components/ChatList';
 import ChatView from '@/components/ChatView';
 
-// Тяжелые компоненты грузим лениво (для скорости)
+// Тяжелые компоненты (грузятся лениво, только когда нужны)
 const SettingsView = lazy(() => import('@/components/SettingsView'));
 const UserProfileModal = lazy(() => import('@/components/UserProfileModal'));
 const FeedView = lazy(() => import('@/components/FeedView'));
 const CallsView = lazy(() => import('@/components/CallsView'));
 const CallScreen = lazy(() => import('@/components/CallScreen'));
-const GroupProfileModal = lazy(() => import('@/components/GroupProfileModal')); // <-- НОВАЯ МОДАЛКА
+const GroupProfileModal = lazy(() => import('@/components/GroupProfileModal')); // Модалка каналов
 
 import { useCall } from '@/hooks/useCall';
 import { useNotifications } from '@/hooks/useNotifications';
@@ -30,7 +30,7 @@ const PageLoader = () => (
   </div>
 );
 
-// Защита от вылетов (чтобы пустого экрана не было)
+// Защита от вылетов (Error Boundary)
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
   constructor(props: any) {
     super(props);
@@ -38,7 +38,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   }
   static getDerivedStateFromError() { return { hasError: true }; }
   render() {
-    if (this.state.hasError) return <div className="p-4 text-center text-red-500 font-bold bg-[#0f1115] h-full flex items-center justify-center">Ошибка загрузки раздела. Попробуйте перезайти.</div>;
+    if (this.state.hasError) return <div className="p-4 text-center text-red-500 font-bold bg-[#0f1115] h-full flex items-center justify-center">Ошибка загрузки. Попробуйте перезайти.</div>;
     return this.props.children;
   }
 }
@@ -50,11 +50,11 @@ function MessengerApp() {
   const [activeTab, setActiveTab] = useState<Tab>('chats');
   
   // Стейты для открытия экранов
-  const [openChat, setOpenChat] = useState<any>(null);
+  const [openChat, setOpenChat] = useState<any>(null); // { chatId, peer, group }
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
   const [viewingGroupId, setViewingGroupId] = useState<string | null>(null);
   
-  // Стейты для постов
+  // Стейты для постов (лента)
   const [showPostModal, setShowPostModal] = useState(false);
   const [postText, setPostText] = useState('');
   const [isPosting, setIsPosting] = useState(false);
@@ -76,8 +76,22 @@ function MessengerApp() {
 
   // Обработчики
   const handleOpenProfile = useCallback((id: string) => setViewingProfileId(id), []);
-  const handleOpenChat = useCallback((chatId: string, peer: any) => setOpenChat({ chatId, peer }), []);
-  const handleOpenGroup = useCallback((groupId: string) => setViewingGroupId(groupId), []);
+  
+  // Открытие личного чата
+  const handleOpenChat = useCallback((chatId: string, peer: any) => {
+    setOpenChat({ chatId, peer, group: null });
+  }, []);
+
+  // Открытие профиля группы (модалки)
+  const handleOpenGroup = useCallback((groupId: string) => {
+    setViewingGroupId(groupId);
+  }, []);
+
+  // Открытие самого ЧАТА группы из модалки
+  const handleOpenGroupChat = useCallback((group: any) => {
+    setViewingGroupId(null); // Закрываем модалку профиля
+    setOpenChat({ chatId: null, peer: null, group }); // Открываем чат
+  }, []);
 
   const handleCreatePost = async () => {
     if (!postText.trim() || !user) return;
@@ -138,7 +152,7 @@ function MessengerApp() {
               <ChatView 
                 chatId={openChat.chatId} 
                 peer={openChat.peer} 
-                group={null} 
+                group={openChat.group} // <-- Передаем группу для ограничения прав
                 onBack={() => setOpenChat(null)} 
                 onCall={() => startCall(openChat.peer)} 
                 onViewProfile={handleOpenProfile} 
@@ -161,17 +175,21 @@ function MessengerApp() {
         </Suspense>
       </div>
 
-      {/* НИЖНЯЯ ПАНЕЛЬ */}
+      {/* НИЖНЯЯ ПАНЕЛЬ (Скрывается внутри чата) */}
       {!openChat && <BottomNav active={activeTab} onChange={setActiveTab} onCreatePost={() => setShowPostModal(true)} />}
 
-      {/* МОДАЛКИ (Профиль, Группа) */}
+      {/* МОДАЛКИ (Профиль пользователя, Профиль канала) */}
       <Suspense fallback={null}>
         <AnimatePresence>
           {viewingProfileId && (
             <UserProfileModal profileId={viewingProfileId} onClose={() => setViewingProfileId(null)} />
           )}
           {viewingGroupId && (
-            <GroupProfileModal groupId={viewingGroupId} onClose={() => setViewingGroupId(null)} />
+            <GroupProfileModal 
+              groupId={viewingGroupId} 
+              onClose={() => setViewingGroupId(null)} 
+              onOpenChat={handleOpenGroupChat} // <-- Передаем функцию для входа в чат канала
+            />
           )}
         </AnimatePresence>
       </Suspense>
