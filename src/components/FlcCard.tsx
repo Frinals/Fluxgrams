@@ -5,13 +5,11 @@ export default function FlcCard({ profile }: { profile: any }) {
   const balance = profile?.flc_balance || 0;
   const customText = profile?.flc_custom_text || 'FLC CARD';
   
-  // Логика вращения (возвращается в исходное положение)
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   
-  // Пружины для плавного возврата
-  const rotateX = useSpring(useTransform(y, [-100, 100], [30, -30]), { stiffness: 300, damping: 20 });
-  const rotateY = useSpring(useTransform(x, [-100, 100], [-30, 30]), { stiffness: 300, damping: 20 });
+  const rotateX = useSpring(useTransform(y, [-150, 150], [45, -45]), { stiffness: 300, damping: 25 });
+  const rotateY = useSpring(useTransform(x, [-150, 150], [-45, 45]), { stiffness: 300, damping: 25 });
 
   const styles = {
     default: { bg: 'linear-gradient(135deg, #1e1b4b, #4c1d95, #831843, #1e1b4b)', text: '#fff', border: 'rgba(255,255,255,0.2)' },
@@ -21,18 +19,30 @@ export default function FlcCard({ profile }: { profile: any }) {
   }[theme as 'default' | 'snow' | 'black' | 'gold'] || { bg: 'linear-gradient(135deg, #1e1b4b, #4c1d95)', text: '#fff', border: 'rgba(255,255,255,0.2)' };
 
   return (
-    <div className="flex items-center justify-center p-4" style={{ perspective: '1000px' }}>
+    <div className="flex items-center justify-center p-4" style={{ perspective: '1200px' }}>
       <motion.div
         drag
         dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
-        dragElastic={0.3}
-        onDrag={(e, info) => { x.set(info.offset.x); y.set(info.offset.y); }}
-        onDragEnd={() => { x.set(0); y.set(0); }} // Возврат в центр
-        style={{ rotateX, rotateY, background: styles.bg, borderColor: styles.border }}
+        dragElastic={0.4}
+        onDrag={(e, info) => { 
+          x.set(info.offset.x); 
+          y.set(info.offset.y); 
+        }}
+        onDragEnd={() => { 
+          x.set(0); 
+          y.set(0); 
+        }} 
+        style={{ 
+          rotateX, 
+          rotateY, 
+          background: styles.bg, 
+          borderColor: styles.border,
+          transformStyle: 'preserve-3d'
+        }}
         whileTap={{ cursor: 'grabbing', scale: 1.05 }}
-        className="w-80 h-48 rounded-3xl relative overflow-hidden flex flex-col justify-between p-5 border-2 shadow-[0_20px_40px_rgba(0,0,0,0.5)] cursor-grab touch-none"
+        className="w-[300px] h-[180px] rounded-3xl relative overflow-hidden flex flex-col justify-between p-5 border-2 shadow-[0_20px_40px_rgba(0,0,0,0.5)] cursor-grab touch-none"
       >
-        <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-transparent opacity-50 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/20 to-transparent opacity-50 pointer-events-none" />
         {theme === 'snow' && <div className="absolute inset-0 opacity-40 mix-blend-overlay bg-[url('https://www.transparenttextures.com/patterns/snow.png')] pointer-events-none" />}
 
         <div className="flex justify-between items-start relative z-10">
