@@ -1,40 +1,41 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { VerifiedIcon } from '@/components/Icons';
+import { VerifiedIcon, GroupIcon, ChannelIcon } from '@/components/Icons';
 
-export default function SearchView({ onOpenChat, onViewProfile }: any) {
+export default function SearchView({ onOpenChat, onViewProfile, onOpenGroup }: any) {
   const { user } = useAuth();
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<any[]>([]);
+  const [results, setResults] = useState<{ users: any[], groups: any[] }>({ users: [], groups: [] });
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (query.trim().length < 2) { setResults([]); return; }
+    if (query.trim().length < 2) { setResults({ users: [], groups: [] }); return; }
+    
     const search = async () => {
       setLoading(true);
-      const { data } = await supabase.from('profiles').select('*').or(`username.ilike.%${query}%,display_name.ilike.%${query}%`).neq('id', user?.id).limit(20);
-      if (data) setResults(data);
+      
+      // Ищем пользователей
+      const { data: users } = await supabase.from('profiles').select('*').or(`username.ilike.%${query}%,display_name.ilike.%${query}%`).neq('id', user?.id).limit(10);
+      
+      // Ищем каналы и группы
+      const { data: groups } = await supabase.from('groups').select('*').or(`username.ilike.%${query}%,name.ilike.%${query}%`).limit(10);
+
+      setResults({ 
+        users: users || [], 
+        groups: groups || [] 
+      });
       setLoading(false);
     };
     const timer = setTimeout(search, 400); return () => clearTimeout(timer);
   }, [query, user]);
 
   const handleStartChat = async (peer: any) => {
-    // Проверяем, существует ли уже чат (даже удаленный у себя)
-    const { data: existingChat } = await supabase
-      .from('chats')
-      .select('*')
-      .or(`and(user1_id.eq.${user.id},user2_id.eq.${peer.id}),and(user1_id.eq.${peer.id},user2_id.eq.${user.id})`)
-      .maybeSingle();
-
+    const { data: existingChat } = await supabase.from('chats').select('*').or(`and(user1_id.eq.${user.id},user2_id.eq.${peer.id}),and(user1_id.eq.${peer.id},user2_id.eq.${user.id})`).maybeSingle();
     if (existingChat) {
-      // Если чат есть, но скрыт у нас — убираем нас из deleted_for
-      const newDeletedFor = (existingChat.deleted_for || []).filter((id: string) => id !== user.id);
-      await supabase.from('chats').update({ deleted_for: newDeletedFor }).eq('id', existingChat.id);
+      await supabase.from('chats').update({ deleted_for: (existingChat.deleted_for || []).filter((id: string) => id !== user.id) }).eq('id', existingChat.id);
       onOpenChat(existingChat.id, peer);
     } else {
-      // Если чата нет — создаем новый
       const { data: newChat } = await supabase.from('chats').insert({ user1_id: user.id, user2_id: peer.id }).select().single();
       if (newChat) onOpenChat(newChat.id, peer);
     }
@@ -42,30 +43,52 @@ export default function SearchView({ onOpenChat, onViewProfile }: any) {
 
   return (
     <div className="h-full flex flex-col" style={{ background: 'var(--app-bg)' }}>
-      <div className="p-4 sticky top-0 z-10" style={{ background: 'var(--app-bg)' }}>
-        <h2 className="text-[26px] font-bold mb-4" style={{ color: 'var(--app-text)' }}>Поиск</h2>
-        <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по @username или имени..." className="w-full px-5 py-3.5 rounded-2xl outline-none border text-[16px] liquid-glass" style={{ color: 'var(--app-text)' }} />
+      <div className="p-4 sticky top-0 z-10 liquid-glass border-b border-white/10">
+        <h2 className="text-2xl font-bold mb-4 text-white">Поиск</h2>
+        <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск людей и каналов..." className="w-full px-5 py-3.5 rounded-2xl outline-none border text-[16px] bg-black/20 text-white border-white/10 focus:border-blue-500" />
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 pb-24">
-        {loading && <p className="text-center mt-4" style={{ color: 'var(--app-text-muted)' }}>Ищем...</p>}
-        {!loading && query.length >= 2 && results.length === 0 && <p className="text-center mt-4" style={{ color: 'var(--app-text-muted)' }}>Никого не нашли</p>}
+        {loading && <p className="text-center mt-4 text-gray-400">Ищем...</p>}
         
-        {results.map((p) => (
-          <div key={p.id} className="flex items-center gap-3 p-3 rounded-2xl mb-2 liquid-glass">
-            <div onClick={() => onViewProfile(p.id)} className="w-12 h-12 rounded-full overflow-hidden cursor-pointer flex items-center justify-center text-white font-bold" style={{ background: 'var(--app-accent)' }}>
-              {p.avatar_url ? <img src={p.avatar_url} className="w-full h-full object-cover" /> : (p.display_name || 'U')[0]}
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center gap-1">
-                <p className="font-semibold text-[16px]" style={{ color: 'var(--app-text)' }}>{p.display_name || 'User'}</p>
-                {p.is_verified && <VerifiedIcon size={16} className="text-blue-500" />}
+        {results.groups.length > 0 && (
+          <div className="mb-6">
+            <p className="text-xs font-bold text-gray-500 uppercase mb-2">Каналы и группы</p>
+            {results.groups.map(g => (
+              <div key={g.id} onClick={() => onOpenGroup(g.id)} className="flex items-center gap-3 p-3 rounded-2xl mb-2 bg-white/5 hover:bg-white/10 cursor-pointer">
+                <div className="w-12 h-12 rounded-full bg-purple-600 flex items-center justify-center text-white font-bold overflow-hidden">
+                  {g.avatar_url ? <img src={g.avatar_url} className="w-full h-full object-cover" /> : g.name[0]}
+                </div>
+                <div className="flex-1">
+                  <p className="font-semibold text-[16px] text-white">{g.name}</p>
+                  {g.username && <p className="text-sm text-blue-400">@{g.username}</p>}
+                </div>
+                {g.type === 'channel' ? <ChannelIcon size={20} color="gray" /> : <GroupIcon size={20} color="gray" />}
               </div>
-              <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>@{p.username || 'user'}</p>
-            </div>
-            <button onClick={() => handleStartChat(p)} className="px-4 py-2 rounded-xl text-white text-sm font-semibold active:scale-95" style={{ background: 'var(--app-accent)' }}>Написать</button>
+            ))}
           </div>
-        ))}
+        )}
+
+        {results.users.length > 0 && (
+          <div>
+            <p className="text-xs font-bold text-gray-500 uppercase mb-2">Пользователи</p>
+            {results.users.map((p) => (
+              <div key={p.id} className="flex items-center gap-3 p-3 rounded-2xl mb-2 bg-white/5">
+                <div onClick={() => onViewProfile(p.id)} className="w-12 h-12 rounded-full overflow-hidden cursor-pointer bg-blue-500 flex items-center justify-center text-white font-bold">
+                  {p.avatar_url ? <img src={p.avatar_url} className="w-full h-full object-cover" /> : (p.display_name || 'U')[0]}
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center gap-1">
+                    <p className="font-semibold text-[16px] text-white">{p.display_name || 'User'}</p>
+                    {p.is_verified && <VerifiedIcon size={16} color="#3b82f6" />}
+                  </div>
+                  <p className="text-sm text-gray-400">@{p.username || 'user'}</p>
+                </div>
+                <button onClick={() => handleStartChat(p)} className="px-4 py-2 rounded-xl bg-blue-500 text-white text-sm font-semibold active:scale-95">Написать</button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
