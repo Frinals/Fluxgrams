@@ -2,14 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { PlayIcon, PauseIcon, VerifiedIcon, XIcon } from '@/components/Icons';
+import { PlayIcon, PauseIcon, VerifiedIcon, XIcon, StarIcon } from '@/components/Icons'; // Убедись, что StarIcon есть в Icons.tsx
 import GiftAnimation from './GiftAnimation';
 import FlcCard from './FlcCard';
-
-// Простая иконка звезды на случай, если её нет в Icons.tsx
-const Star = ({ color = "currentColor", size = 24 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill={color} stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-);
 
 export default function UserProfileModal({ profileId, onClose }: any) {
   const { user } = useAuth();
@@ -58,16 +53,22 @@ export default function UserProfileModal({ profileId, onClose }: any) {
     if (!user) return;
     setMyRating(rating);
     const existing = ratings.find(r => r.rater_id === user.id);
+    
     if (existing) {
+      // Обновляем, если уже ставили
       await supabase.from('profile_ratings').update({ rating }).eq('id', existing.id);
       setRatings(prev => prev.map(r => r.rater_id === user.id ? { ...r, rating } : r));
     } else {
-      const { data } = await supabase.from('profile_ratings').insert({ rated_id: profileId, rater_id: user.id, rating }).select().single();
+      // Вставляем новую
+      const { data, error } = await supabase.from('profile_ratings').insert({ rated_id: profileId, rater_id: user.id, rating }).select().single();
       if (data) setRatings(prev => [...prev, data]);
+      if (error) console.error("Ошибка рейтинга:", error);
     }
   };
 
-  const averageRating = ratings.length > 0 ? (ratings.reduce((a, c) => a + c.rating, 0) / ratings.length).toFixed(1) : '0.0';
+  const averageRating = ratings.length > 0 
+    ? (ratings.reduce((acc, curr) => acc + curr.rating, 0) / ratings.length).toFixed(1) 
+    : '0.0';
 
   const playSong = (url: string) => {
     if (isPlaying) { audioRef.current?.pause(); setIsPlaying(false); }
@@ -82,6 +83,8 @@ export default function UserProfileModal({ profileId, onClose }: any) {
   return (
     <div className="fixed inset-0 z-[999] flex flex-col justify-end bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} className="w-full h-[95vh] rounded-t-[2.5rem] overflow-y-auto relative bg-[#0f1115]" onClick={e => e.stopPropagation()}>
+        
+        {/* Шапка с крестиком */}
         <div className="w-full flex justify-center py-3 sticky top-0 z-20 bg-[#0f1115]"><div className="w-12 h-1.5 rounded-full bg-white/20" /></div>
         <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-full z-20 bg-black/50 text-white backdrop-blur-md"><XIcon size={20} /></button>
 
@@ -109,7 +112,7 @@ export default function UserProfileModal({ profileId, onClose }: any) {
               <p className={`text-xs font-medium ${!profile?.ghost_mode ? 'text-green-500' : 'text-gray-400'}`}>{!profile?.ghost_mode ? 'В сети' : 'Был(а) недавно'}</p>
             </div>
             <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-white/5 border border-white/10 flex-shrink-0">
-              <Star color="#eab308" size={16} />
+              <StarIcon size={16} className="text-yellow-500" />
               <span className="text-sm font-bold text-white">{averageRating}</span>
             </div>
             <button onClick={() => setShowCard(true)} className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-blue-500/20 border border-blue-500/30 text-blue-400 font-bold text-xs flex-shrink-0 active:scale-95 transition-transform">
@@ -120,6 +123,29 @@ export default function UserProfileModal({ profileId, onClose }: any) {
           <div className="w-full max-w-md mt-4 p-4 rounded-2xl bg-white/5 border border-white/10">
             <p className="text-sm text-center text-white">{profile?.bio || 'Пользователь пока ничего не рассказал о себе.'}</p>
           </div>
+
+          {/* БЛОК РЕЙТИНГА (ПОЧИНЕН) */}
+          {user?.id !== profileId && (
+            <div className="w-full max-w-md mt-4 p-4 rounded-2xl bg-white/5 border border-white/10 flex flex-col items-center">
+              <p className="text-sm font-bold text-white mb-3">Оцените профиль</p>
+              <div className="flex gap-1">
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(star => (
+                  <button 
+                    key={star} 
+                    onMouseEnter={() => setHoverRating(star)} 
+                    onMouseLeave={() => setHoverRating(0)} 
+                    onClick={() => handleRate(star)} 
+                    className="transition-transform hover:scale-125 focus:outline-none"
+                  >
+                    <StarIcon 
+                      size={20} 
+                      color={star <= (hoverRating || myRating) ? '#eab308' : '#4b5563'} 
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Музыка */}
           {profile?.studio_song && (
