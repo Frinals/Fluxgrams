@@ -17,7 +17,6 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Безопасный рендер (защита от белого экрана)
 const rootElement = document.getElementById('root');
 
 if (rootElement) {
@@ -27,5 +26,5 @@ if (rootElement) {
     </StrictMode>
   );
 } else {
-  console.error("Критическая ошибка: элемент #root не найден в index.html!");
+  console.error("Критическая ошибка: элемент #root не найден!");
 }
