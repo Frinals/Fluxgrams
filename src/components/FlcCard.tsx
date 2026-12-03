@@ -1,39 +1,39 @@
-import { motion, useMotionValue, useTransform } from 'framer-motion';
+import { motion, useMotionValue, useTransform, useSpring } from 'framer-motion';
 
 export default function FlcCard({ profile }: { profile: any }) {
   const theme = profile?.flc_theme || 'default';
   const balance = profile?.flc_balance || 0;
   const customText = profile?.flc_custom_text || 'FLC CARD';
   
-  // Для 3D вращения
+  // Логика вращения (возвращается в исходное положение)
   const x = useMotionValue(0);
   const y = useMotionValue(0);
-  const rotateX = useTransform(y, [-100, 100], [30, -30]);
-  const rotateY = useTransform(x, [-100, 100], [-30, 30]);
+  
+  // Пружины для плавного возврата
+  const rotateX = useSpring(useTransform(y, [-100, 100], [30, -30]), { stiffness: 300, damping: 20 });
+  const rotateY = useSpring(useTransform(x, [-100, 100], [-30, 30]), { stiffness: 300, damping: 20 });
 
   const styles = {
-    default: { bg: 'linear-gradient(135deg, #1e1b4b, #4c1d95, #831843, #1e1b4b)', text: '#fff', border: 'rgba(255,255,255,0.2)', glow: 'rgba(139,92,246,0.5)' },
-    snow: { bg: 'linear-gradient(135deg, #e0f2fe, #bae6fd, #7dd3fc)', text: '#0c4a6e', border: 'rgba(255,255,255,0.8)', glow: 'rgba(125,211,252,0.6)' },
-    black: { bg: 'linear-gradient(135deg, #111111, #1a1a1a, #000000)', text: '#ffffff', border: 'rgba(255,255,255,0.1)', glow: 'rgba(0,0,0,0.8)' }
-  }[theme as 'default' | 'snow' | 'black'] || { bg: 'linear-gradient(135deg, #1e1b4b, #4c1d95)', text: '#fff', border: 'rgba(255,255,255,0.2)', glow: 'rgba(139,92,246,0.5)' };
+    default: { bg: 'linear-gradient(135deg, #1e1b4b, #4c1d95, #831843, #1e1b4b)', text: '#fff', border: 'rgba(255,255,255,0.2)' },
+    snow: { bg: 'linear-gradient(135deg, #e0f2fe, #bae6fd, #7dd3fc)', text: '#0c4a6e', border: 'rgba(255,255,255,0.8)' },
+    black: { bg: 'linear-gradient(135deg, #111111, #1a1a1a, #000000)', text: '#ffffff', border: 'rgba(255,255,255,0.1)' },
+    gold: { bg: 'linear-gradient(135deg, #78350f, #b45309, #f59e0b)', text: '#ffffff', border: 'rgba(255,255,255,0.4)' }
+  }[theme as 'default' | 'snow' | 'black' | 'gold'] || { bg: 'linear-gradient(135deg, #1e1b4b, #4c1d95)', text: '#fff', border: 'rgba(255,255,255,0.2)' };
 
   return (
     <div className="flex items-center justify-center p-4" style={{ perspective: '1000px' }}>
       <motion.div
         drag
         dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
-        dragElastic={0.2}
+        dragElastic={0.3}
         onDrag={(e, info) => { x.set(info.offset.x); y.set(info.offset.y); }}
-        onDragEnd={() => { x.set(0); y.set(0); }}
-        style={{ rotateX, rotateY, background: styles.bg, borderColor: styles.border, boxShadow: `0 20px 40px ${styles.glow}` }}
-        whileTap={{ cursor: 'grabbing' }}
-        className="w-80 h-48 rounded-3xl relative overflow-hidden flex flex-col justify-between p-5 border-2 cursor-grab"
+        onDragEnd={() => { x.set(0); y.set(0); }} // Возврат в центр
+        style={{ rotateX, rotateY, background: styles.bg, borderColor: styles.border }}
+        whileTap={{ cursor: 'grabbing', scale: 1.05 }}
+        className="w-80 h-48 rounded-3xl relative overflow-hidden flex flex-col justify-between p-5 border-2 shadow-[0_20px_40px_rgba(0,0,0,0.5)] cursor-grab touch-none"
       >
-        {/* Блик для объема */}
         <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-transparent opacity-50 pointer-events-none" />
-        
-        {/* Снежный эффект */}
-        {theme === 'snow' && <div className="absolute inset-0 opacity-40 mix-blend-overlay bg-[url('https://www.transparenttextures.com/patterns/snow.png')] animate-pulse pointer-events-none" />}
+        {theme === 'snow' && <div className="absolute inset-0 opacity-40 mix-blend-overlay bg-[url('https://www.transparenttextures.com/patterns/snow.png')] pointer-events-none" />}
 
         <div className="flex justify-between items-start relative z-10">
           <div>
