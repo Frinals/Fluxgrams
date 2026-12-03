@@ -1,83 +1,58 @@
-import { motion } from 'framer-motion';
+import { motion, useMotionValue, useTransform } from 'framer-motion';
 
-export default function FlcCard({ profile, size = 'full' }: { profile: any, size?: 'full' | 'small' }) {
+export default function FlcCard({ profile }: { profile: any }) {
   const theme = profile?.flc_theme || 'default';
   const balance = profile?.flc_balance || 0;
   const customText = profile?.flc_custom_text || 'FLC CARD';
-  const name = profile?.display_name || 'USER';
+  
+  // Для 3D вращения
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const rotateX = useTransform(y, [-100, 100], [30, -30]);
+  const rotateY = useTransform(x, [-100, 100], [-30, 30]);
 
-  // Настройки стилей в зависимости от темы
-  const getThemeStyles = () => {
-    switch (theme) {
-      case 'snow':
-        return {
-          bg: 'linear-gradient(135deg, #e0f2fe, #bae6fd, #7dd3fc)',
-          textColor: '#0c4a6e', // Темно-синий текст для контраста
-          coinText: '#0369a1',
-          decoration: <div className="absolute inset-0 opacity-40 mix-blend-overlay bg-[url('https://www.transparenttextures.com/patterns/snow.png')] animate-pulse" />,
-          border: 'border-blue-200/50',
-          glow: 'shadow-[0_10px_40px_rgba(125,211,252,0.5)]'
-        };
-      case 'black':
-        return {
-          bg: 'linear-gradient(135deg, #111111, #1a1a1a, #000000)',
-          textColor: '#ffffff',
-          coinText: '#888888',
-          decoration: null,
-          border: 'border-white/10',
-          glow: 'shadow-[0_10px_40px_rgba(0,0,0,0.8)]'
-        };
-      default: // Фиолетовый (стандарт)
-        return {
-          bg: 'linear-gradient(135deg, #1e1b4b, #4c1d95, #831843, #1e1b4b)',
-          textColor: '#ffffff',
-          coinText: 'rgba(255,255,255,0.6)',
-          decoration: null,
-          border: 'border-white/20',
-          glow: 'shadow-[0_10px_40px_rgba(139,92,246,0.4)]'
-        };
-    }
-  };
-
-  const s = getThemeStyles();
+  const styles = {
+    default: { bg: 'linear-gradient(135deg, #1e1b4b, #4c1d95, #831843, #1e1b4b)', text: '#fff', border: 'rgba(255,255,255,0.2)', glow: 'rgba(139,92,246,0.5)' },
+    snow: { bg: 'linear-gradient(135deg, #e0f2fe, #bae6fd, #7dd3fc)', text: '#0c4a6e', border: 'rgba(255,255,255,0.8)', glow: 'rgba(125,211,252,0.6)' },
+    black: { bg: 'linear-gradient(135deg, #111111, #1a1a1a, #000000)', text: '#ffffff', border: 'rgba(255,255,255,0.1)', glow: 'rgba(0,0,0,0.8)' }
+  }[theme as 'default' | 'snow' | 'black'] || { bg: 'linear-gradient(135deg, #1e1b4b, #4c1d95)', text: '#fff', border: 'rgba(255,255,255,0.2)', glow: 'rgba(139,92,246,0.5)' };
 
   return (
-    <motion.div 
-      whileHover={{ scale: 1.02, rotateY: 10, rotateX: 5 }}
-      whileTap={{ scale: 0.98, rotateY: 0, rotateX: 0 }}
-      className={`relative rounded-[2rem] overflow-hidden flex flex-col justify-between p-5 ${s.glow} ${s.border} border`}
-      style={{ 
-        background: s.bg,
-        backgroundSize: theme === 'default' ? '300% 300%' : 'cover',
-        animation: theme === 'default' ? 'gradientShift 5s ease infinite' : 'none',
-        width: size === 'full' ? '100%' : '280px',
-        height: size === 'full' ? '200px' : '180px'
-      }}
-    >
-      {s.decoration}
+    <div className="flex items-center justify-center p-4" style={{ perspective: '1000px' }}>
+      <motion.div
+        drag
+        dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
+        dragElastic={0.2}
+        onDrag={(e, info) => { x.set(info.offset.x); y.set(info.offset.y); }}
+        onDragEnd={() => { x.set(0); y.set(0); }}
+        style={{ rotateX, rotateY, background: styles.bg, borderColor: styles.border, boxShadow: `0 20px 40px ${styles.glow}` }}
+        whileTap={{ cursor: 'grabbing' }}
+        className="w-80 h-48 rounded-3xl relative overflow-hidden flex flex-col justify-between p-5 border-2 cursor-grab"
+      >
+        {/* Блик для объема */}
+        <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-transparent opacity-50 pointer-events-none" />
+        
+        {/* Снежный эффект */}
+        {theme === 'snow' && <div className="absolute inset-0 opacity-40 mix-blend-overlay bg-[url('https://www.transparenttextures.com/patterns/snow.png')] animate-pulse pointer-events-none" />}
 
-      {/* Верхняя часть */}
-      <div className="flex justify-between items-start relative z-10">
-        <div>
-          <p className="text-[10px] uppercase tracking-widest font-bold opacity-60" style={{ color: s.textColor }}>Flux Coin</p>
-          <h3 className="text-xl font-black italic tracking-tighter" style={{ color: s.textColor }}>{customText}</h3>
+        <div className="flex justify-between items-start relative z-10">
+          <div>
+            <p className="text-[10px] uppercase tracking-widest font-bold opacity-60" style={{ color: styles.text }}>Flux Coin</p>
+            <h3 className="text-xl font-black italic tracking-tighter" style={{ color: styles.text }}>{customText}</h3>
+          </div>
+          <div className="w-10 h-8 rounded bg-gradient-to-br from-yellow-300 to-yellow-600 shadow-inner border border-yellow-200/50" />
         </div>
-        <div className={`w-10 h-8 rounded bg-gradient-to-br from-yellow-300 to-yellow-600 shadow-inner border border-yellow-200/50`} />
-      </div>
 
-      {/* Нижняя часть */}
-      <div className="relative z-10">
-        <p className="text-3xl font-bold tracking-widest font-mono" style={{ color: s.textColor }}>
-          {balance} <span className="text-sm font-sans" style={{ color: s.coinText }}>FLC</span>
-        </p>
-        <div className="flex justify-between mt-2">
-          <p className="text-[10px] font-bold" style={{ color: s.coinText }}>{name}</p>
-          <p className="text-[10px] font-bold" style={{ color: s.coinText }}>12/28</p>
+        <div className="relative z-10">
+          <p className="text-3xl font-bold tracking-widest font-mono" style={{ color: styles.text }}>
+            {balance} <span className="text-sm font-sans opacity-70">FLC</span>
+          </p>
+          <div className="flex justify-between mt-2">
+            <p className="text-[10px] font-bold opacity-70" style={{ color: styles.text }}>{profile?.display_name || 'USER'}</p>
+            <p className="text-[10px] font-bold opacity-70" style={{ color: styles.text }}>12/28</p>
+          </div>
         </div>
-      </div>
-
-      {/* Блик */}
-      <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-tr from-transparent via-white/5 to-transparent -translate-x-full animate-[shine_3s_infinite] pointer-events-none" />
-    </motion.div>
+      </motion.div>
+    </div>
   );
 }
