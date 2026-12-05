@@ -24,58 +24,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
   
+  // Берем профиль из кэша телефона при старте
   const [profile, setProfile] = useState<Profile | null>(() => {
     const cached = localStorage.getItem('cached_profile');
     return cached ? JSON.parse(cached) : null;
   });
 
   const fetchProfile = async (uid: string) => {
+    // Если нет интернета, не делаем запрос, используем кэш
+    if (!navigator.onLine) return; 
+    
     try {
       const { data, error } = await supabase.from('profiles').select('*').eq('id', uid).maybeSingle();
       if (!error && data) {
         setProfile(data as Profile);
         localStorage.setItem('cached_profile', JSON.stringify(data));
       }
-    } catch (err) { console.error("Ошибка профиля:", err); }
+    } catch (err) { 
+      console.error("Ошибка загрузки профиля:", err); 
+    }
   };
 
   useEffect(() => {
     let isMounted = true;
-    
-    // ЖЕСТКИЙ ТАЙМЕР НА 3 СЕКУНДЫ ДЛЯ МОБИЛЬНОГО ИНТЕРНЕТА
-    const timer = setTimeout(() => {
-      if (isMounted) {
-        console.warn("Медленный интернет. Принудительный запуск.");
+
+    const initAuth = async () => {
+      // Если оффлайн, но есть кэш — пускаем сразу
+      if (!navigator.onLine && profile) {
         setLoading(false);
+        return;
       }
-    }, 3000);
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!isMounted) return;
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
-      clearTimeout(timer);
-
-      if (session?.user) {
-        if (!session.user.email_confirmed_at) setNeedsEmailVerification(true);
-        else fetchProfile(session.user.id);
+      const { data: { session } } = await supabase.auth.getSession();
+      
+      if (isMounted) {
+        setSession(session);
+        setUser(session?.user ?? null);
+        setLoading(false);
+        if (session?.user) {
+          fetchProfile(session.user.id);
+        }
       }
-    }).catch(() => {
-      if (isMounted) { setLoading(false); clearTimeout(timer); }
-    });
+    };
+
+    initAuth();
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!isMounted) return;
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
-      
-      if (session?.user) fetchProfile(session.user.id);
-      else { setProfile(null); setNeedsEmailVerification(false); localStorage.removeItem('cached_profile'); }
+      if (session?.user) {
+        fetchProfile(session.user.id);
+      } else {
+        setProfile(null); 
+        localStorage.removeItem('cached_profile');
+      }
     });
 
-    return () => { isMounted = false; clearTimeout(timer); listener.subscription.unsubscribe(); };
+    return () => { isMounted = false; listener.subscription.unsubscribe(); };
   }, []);
 
   const refreshProfile = async () => { if (user) await fetchProfile(user.id); };
@@ -83,14 +90,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = async (email: string, password: string) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return { error: error.message };
-    if (data.user && !data.user.email_confirmed_at) { setNeedsEmailVerification(true); return { error: null, needsVerification: true }; }
+    if (data.user && !data.user.email_confirmed_at) {
+      setNeedsEmailVerification(true);
+      return { error: null, needsVerification: true };
+    }
     return { error: null };
   };
 
   const signUp = async (email: string, password: string, username: string, displayName: string) => {
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) return { error: error.message };
-    if (data.user) await supabase.from('profiles').insert({ id: data.user.id, username, display_name: displayName });
+    if (data.user) {
+      await supabase.from('profiles').insert({ id: data.user.id, username, display_name: displayName });
+    }
     return { error: null };
   };
 
@@ -106,7 +118,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await supabase.auth.signOut();
-    setProfile(null); setUser(null); setSession(null); localStorage.removeItem('cached_profile');
+    setProfile(null); setUser(null); setSession(null); 
+    localStorage.removeItem('cached_profile');
   };
 
   return (
