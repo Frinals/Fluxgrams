@@ -23,6 +23,7 @@ import { useNotifications } from '@/hooks/useNotifications';
 const PageLoader = () => (
   <div className="h-full w-full flex flex-col items-center justify-center" style={{ background: 'var(--app-bg)' }}>
     <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+    <p className="text-sm font-bold" style={{ color: 'var(--app-text-muted)' }}>Загрузка...</p>
   </div>
 );
 
@@ -36,7 +37,6 @@ function MessengerApp() {
   const { user, loading, needsEmailVerification } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('chats');
   
-  // Стейты экранов
   const [openChat, setOpenChat] = useState<any>(null); 
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
   const [viewingGroupId, setViewingGroupId] = useState<string | null>(null);
@@ -44,6 +44,30 @@ function MessengerApp() {
   const [showPostModal, setShowPostModal] = useState(false);
   const [postText, setPostText] = useState('');
   const [isPosting, setIsPosting] = useState(false);
+
+  // --- ОФФЛАЙН ЛОГИКА ---
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [lastSyncTime, setLastSyncTime] = useState(() => {
+    return localStorage.getItem('last_sync') || 'только что';
+  });
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      const now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      setLastSyncTime(now);
+      localStorage.setItem('last_sync', now);
+    };
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   useNotifications();
   const { callState, remotePeer, isMuted, startCall, acceptCall, endCall, toggleMute } = useCall();
@@ -54,12 +78,10 @@ function MessengerApp() {
     else if (ringtoneRef.current) { ringtoneRef.current.pause(); ringtoneRef.current.currentTime = 0; }
   }, [callState]);
 
-  // ПРАВИЛЬНЫЙ ОБРАБОТЧИК ОТКРЫТИЯ (юзер или группа)
   const handleOpenChat = useCallback((chatId: string | null, peer: any | null, group: any | null) => {
     setOpenChat({ chatId, peer, group });
   }, []);
 
-  // ОБРАБОТЧИК ПРОСМОТРА ПРОФИЛЯ (передается в ChatView)
   const handleViewProfile = useCallback((id: string, isGroup: boolean = false) => {
     if (isGroup) setViewingGroupId(id);
     else setViewingProfileId(id);
@@ -77,6 +99,15 @@ function MessengerApp() {
 
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden relative" style={{ background: 'var(--app-bg)' }}>
+      
+      {/* ПЛАШКА ОФФЛАЙН */}
+      {!isOnline && (
+        <div className="fixed top-0 left-0 right-0 z-[99999] bg-yellow-500 text-black text-[11px] font-bold text-center py-1.5 shadow-md flex items-center justify-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
+          Нет интернета. Последняя синхронизация: {lastSyncTime}
+        </div>
+      )}
+
       <audio ref={ringtoneRef} src="https://actions.google.com/sounds/v1/alarms/phone_alerts_and_ringtones.ogg" loop className="hidden" />
 
       {/* Звонки */}
@@ -118,13 +149,13 @@ function MessengerApp() {
                 group={openChat.group} 
                 onBack={() => setOpenChat(null)} 
                 onCall={() => startCall(openChat.peer)} 
-                onViewProfile={handleViewProfile} // Передаем обновленный обработчик
+                onViewProfile={handleViewProfile}
               />
             ) : (
               <>
                 {activeTab === 'chats' && (
                   <ChatList 
-                    onOpenChat={handleOpenChat} // Передаем обработчик для открытия чатов (и групп)
+                    onOpenChat={handleOpenChat}
                     onViewProfile={handleViewProfile} 
                   />
                 )}
