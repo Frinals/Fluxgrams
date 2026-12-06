@@ -7,10 +7,14 @@ import GiftAnimation from './GiftAnimation';
 
 export default function ChatView({ chatId, peer, group, onBack, onCall, onViewProfile }: any) {
   const { user } = useAuth();
+  
+  // Данные
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');
   const [selectedMsg, setSelectedMsg] = useState<any | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  
+  // Модалки и плееры
   const [showGiftModal, setShowGiftModal] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [giftType, setGiftType] = useState<'heart' | 'mask' | 'crown'>('heart');
@@ -25,11 +29,12 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const imageInputRef = useRef<HTMLInputElement>(null);
   const musicInputRef = useRef<HTMLInputElement>(null);
 
+  // --- ЛОГИКА ПРАВ ---
   const isChannel = group?.type === 'channel';
   const isCreator = group?.creator_id === user?.id || group?.my_role === 'creator';
   const canPost = !group || !isChannel || isCreator; 
 
-  // ОБНОВЛЯЕМ ПРОЧИТАННЫЕ
+  // --- ОТМЕТКА О ПРОЧТЕНИИ ---
   const markAsRead = useCallback(async () => {
     if (!user) return;
     if (chatId && peer) {
@@ -43,13 +48,20 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }
   }, [chatId, peer, group, user]);
 
+  // --- ЗАГРУЗКА СООБЩЕНИЙ ---
   const loadMessages = useCallback(async () => {
     const query = supabase.from('messages').select('*').order('created_at', { ascending: true }).limit(100);
-    if (chatId) query.eq('chat_id', chatId);
-    else if (group) query.eq('group_id', group.id);
+    
+    if (chatId) {
+      query.eq('chat_id', chatId);
+    } else if (group) {
+      query.eq('group_id', group.id);
+    }
     
     const { data, error } = await query;
-    if (!error && data) {
+    if (error) {
+      console.error("Ошибка загрузки сообщений:", error);
+    } else if (data) {
       const visibleMsgs = data.filter(m => !m.deleted_for?.includes(user?.id));
       setMessages(visibleMsgs);
     }
@@ -57,7 +69,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
   useEffect(() => {
     loadMessages();
-    markAsRead(); // Помечаем чат как прочитанный при входе
+    markAsRead();
 
     const channel = supabase.channel(`chat_updates_${chatId || group?.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
@@ -67,7 +79,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         if (isCurrentChat || isCurrentGroup) {
           if (payload.eventType === 'INSERT') {
             setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
-            markAsRead(); // Если мы в чате, сразу читаем новые
+            markAsRead(); 
           }
           if (payload.eventType === 'UPDATE') {
             if (payload.new.is_deleted) {
@@ -78,18 +90,21 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
           }
         }
       }).subscribe();
+      
     return () => { supabase.removeChannel(channel); };
   }, [loadMessages, chatId, group, markAsRead]);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
+  // --- ОТПРАВКА ТЕКСТА ---
   const handleSend = async () => {
     if (!input.trim() || !user || !canPost) return;
     const text = input;
     setInput('');
     
     if (isEditing && selectedMsg) {
-      await supabase.from('messages').update({ content: text }).eq('id', selectedMsg.id);
+      const { error } = await supabase.from('messages').update({ content: text }).eq('id', selectedMsg.id);
+      if (error) alert('Ошибка изменения: ' + error.message);
       setIsEditing(false); setSelectedMsg(null); return;
     }
 
@@ -97,36 +112,62 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     setMessages(prev => [...prev, { id: tempId, sender_id: user.id, content: text, created_at: new Date().toISOString() }]);
     
     const { data, error } = await supabase.from('messages').insert({ 
-      sender_id: user.id, content: text, chat_id: group ? null : chatId, group_id: group ? group.id : null 
+      sender_id: user.id, 
+      content: text, 
+      chat_id: group ? null : chatId, 
+      group_id: group ? group.id : null 
     }).select().single();
 
     if (error) {
-      alert('Ошибка: ' + error.message);
+      alert('Ошибка отправки: ' + error.message);
       setMessages(prev => prev.filter(m => m.id !== tempId)); 
     } else if (data) {
       setMessages(prev => prev.map(m => m.id === tempId ? data : m));
     }
   };
 
+  // --- ЗАГРУЗКА ФАЙЛОВ (ФОТО/ВИДЕО/МУЗЫКА) ---
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'image' | 'audio' | 'video') => {
     const file = e.target.files?.[0];
     if (!file || !user || !canPost) return;
     e.target.value = ''; 
     
-    // Проверка на видео
     const isVideo = file.type.startsWith('video');
     const actualType = isVideo ? 'video' : type;
 
     const fileName = `chat_media/${Date.now()}.${file.name.split('.').pop()}`;
     const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
-    if (uploadError) { alert('Ошибка: ' + uploadError.message); return; }
+    if (uploadError) { alert('Ошибка загрузки файла: ' + uploadError.message); return; }
     const { data } = supabase.storage.from('media').getPublicUrl(fileName);
     
-    await supabase.from('messages').insert({ 
-      sender_id: user.id, content: file.name, media_url: data.publicUrl, media_type: actualType, chat_id: group ? null : chatId, group_id: group ? group.id : null 
+    const { error: dbError } = await supabase.from('messages').insert({ 
+      sender_id: user.id, 
+      content: file.name, 
+      media_url: data.publicUrl, 
+      media_type: actualType, 
+      chat_id: group ? null : chatId, 
+      group_id: group ? group.id : null 
     });
+    
+    if (dbError) alert('Ошибка сохранения медиа: ' + dbError.message);
   };
 
+  // --- УДАЛЕНИЕ ---
+  const deleteForMe = async () => {
+    if (!selectedMsg || !user) return;
+    setMessages(prev => prev.filter(m => m.id !== selectedMsg.id)); 
+    setSelectedMsg(null);
+    await supabase.from('messages').update({ deleted_for: [...(selectedMsg.deleted_for || []), user.id] }).eq('id', selectedMsg.id);
+  };
+
+  const deleteForEveryone = async () => {
+    if (!selectedMsg) return;
+    setMessages(prev => prev.map(m => m.id === selectedMsg.id ? { ...m, is_deleted: true, content: 'Сообщение удалено', media_url: null } : m));
+    setSelectedMsg(null);
+    await supabase.from('messages').update({ is_deleted: true, content: 'Сообщение удалено', media_url: null }).eq('id', selectedMsg.id);
+  };
+
+  // --- ОТПРАВКА ПОДАРКА ---
   const handleSendGift = async () => {
     if (!user || !peer) return;
     setIsSendingGift(true);
@@ -137,7 +178,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       
       if ((profile?.leaf_balance || 0) < price) throw new Error(`Нужно ${price} листиков`);
       
-      // Списываем и записываем подарок
       await supabase.from('profiles').update({ leaf_balance: profile.leaf_balance - price }).eq('id', user.id);
       await supabase.from('gifts').insert({ sender_id: user.id, sender_name: profile.display_name, receiver_id: peer.id, gift_type: giftType, message: giftMessage || 'Без сообщения' });
       
@@ -184,6 +224,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
+      {/* ШАПКА ЧАТА */}
       <div className="flex items-center justify-between px-2 py-2 border-b z-20 liquid-glass">
         <button onClick={onBack} className="p-2 rounded-full active:scale-90 text-white"><BackIcon size={24} /></button>
         <div onClick={() => onViewProfile(group ? group.id : peer?.id, !!group)} className="flex flex-col items-center cursor-pointer">
@@ -205,12 +246,12 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         ) : <div className="w-10" />}
       </div>
 
+      {/* ЛЕНТА СООБЩЕНИЙ */}
       <div className="flex-1 overflow-y-auto p-4 relative">
         <div className="chat-cobweb-overlay"><div className="cobweb-full"></div></div>
         <div className="flex flex-col gap-2 relative z-10">
           <AnimatePresence initial={false}>
             {messages.map(msg => {
-              // Проверяем, является ли сообщение подарком
               const isGift = msg.content?.startsWith('[ПОДАРОК]:');
               let giftData = null;
               if (isGift) {
@@ -221,7 +262,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
               return (
                 <motion.div key={msg.id} initial={{ opacity: 0, y: 20, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} className={`flex ${msg.sender_id === user?.id ? 'justify-end' : 'justify-start'}`}>
                   {isGift ? (
-                    // КРАСИВАЯ ПЛАШКА ПОДАРКА
+                    // ПЛАШКА ПОДАРКА В ЧАТЕ
                     <div className="max-w-[80%] rounded-3xl p-4 shadow-lg border border-yellow-500/30 flex flex-col items-center bg-gradient-to-br from-yellow-900/40 to-black/40">
                       <GiftAnimation type={giftData?.type as any} size={80} />
                       <p className="text-white font-bold mt-2 text-center text-sm">Вам отправили подарок!</p>
@@ -253,7 +294,24 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         </div>
       </div>
 
-      {/* МОДАЛКА ПОДАРКА (С КОРОНОЙ) */}
+      {/* МЕНЮ СООБЩЕНИЯ */}
+      <AnimatePresence>
+        {selectedMsg && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
+            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="rounded-3xl p-2 w-full max-w-xs liquid-glass overflow-hidden" onClick={e => e.stopPropagation()}>
+              {selectedMsg.sender_id === user?.id && !selectedMsg.is_deleted && (
+                <button onClick={() => { setIsEditing(true); setInput(selectedMsg.content); setSelectedMsg(null); }} className="w-full flex items-center gap-3 p-4 text-white hover:bg-white/10 rounded-2xl"><EditIcon size={20} /> Изменить</button>
+              )}
+              <button onClick={deleteForMe} className="w-full flex items-center gap-3 p-4 text-red-500 hover:bg-white/10 rounded-2xl"><TrashIcon size={20} /> Удалить у себя</button>
+              {selectedMsg.sender_id === user?.id && !selectedMsg.is_deleted && (
+                <button onClick={deleteForEveryone} className="w-full flex items-center gap-3 p-4 text-red-600 hover:bg-white/10 rounded-2xl"><TrashIcon size={20} /> Удалить у всех</button>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* МОДАЛКА ВЫБОРА ПОДАРКА */}
       <AnimatePresence>
         {showGiftModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
@@ -286,6 +344,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
           <div className="flex items-center gap-1">
             <button onClick={() => imageInputRef.current?.click()} className="p-2 text-white/70"><ImageIcon size={22} /></button>
             <input type="file" ref={imageInputRef} hidden accept="image/*,video/*" onChange={(e) => handleFileUpload(e, 'image')} />
+            
             <button onClick={() => musicInputRef.current?.click()} className="p-2 text-white/70"><MusicIcon size={22} /></button>
             <input type="file" ref={musicInputRef} hidden accept="audio/*" onChange={(e) => handleFileUpload(e, 'audio')} />
             
@@ -304,4 +363,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-              }
+}
