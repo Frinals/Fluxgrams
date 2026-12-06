@@ -40,38 +40,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err) { console.error(err); }
   };
 
-  // --- АВТОПОДПИСКА НА ТВОЙ КАНАЛ ---
-  const autoJoinDefaultChannel = async (uid: string) => {
-    if (!navigator.onLine) return;
-    try {
-      // ВОТ ТУТ ТВОЙ ЮЗЕРНЕЙМ. Если канал называется по-другому, поменяй 'flux_official' на свой
-      const { data: channel } = await supabase
-        .from('groups')
-        .select('id')
-        .eq('username', 'flux_official') 
-        .maybeSingle();
-
-      if (!channel) return; 
-
-      const { data: existingMember } = await supabase
-        .from('group_members')
-        .select('id')
-        .eq('group_id', channel.id)
-        .eq('user_id', uid)
-        .maybeSingle();
-
-      if (!existingMember) {
-        await supabase.from('group_members').insert({
-          group_id: channel.id,
-          user_id: uid,
-          role: 'member'
-        });
-      }
-    } catch (e) {
-      console.error("Ошибка автоподписки:", e);
-    }
-  };
-
   useEffect(() => {
     let isMounted = true;
 
@@ -88,7 +56,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         if (session?.user) {
           fetchProfile(session.user.id);
-          autoJoinDefaultChannel(session.user.id); // Подписываем при входе
         }
       }
     };
@@ -102,7 +69,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       if (session?.user) {
         fetchProfile(session.user.id);
-        autoJoinDefaultChannel(session.user.id); // Подписываем при регистрации
       } else {
         setProfile(null); 
         localStorage.removeItem('cached_profile');
