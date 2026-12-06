@@ -8,13 +8,11 @@ import GiftAnimation from './GiftAnimation';
 export default function ChatView({ chatId, peer, group, onBack, onCall, onViewProfile }: any) {
   const { user } = useAuth();
   
-  // Данные
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');
   const [selectedMsg, setSelectedMsg] = useState<any | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   
-  // Модалки
   const [showGiftModal, setShowGiftModal] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [giftType, setGiftType] = useState<'heart' | 'mask'>('heart');
@@ -25,12 +23,10 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const imageInputRef = useRef<HTMLInputElement>(null);
   const musicInputRef = useRef<HTMLInputElement>(null);
 
-  // --- ПРАВА ДОСТУПА ---
   const isChannel = group?.type === 'channel';
   const isCreator = group?.creator_id === user?.id;
   const canPost = !group || !isChannel || isCreator; 
 
-  // --- 1. ЗАГРУЗКА СООБЩЕНИЙ (С ИСПРАВЛЕНИЕМ ДЛЯ КАНАЛОВ) ---
   const loadMessages = useCallback(async () => {
     const query = supabase.from('messages').select('*').order('created_at', { ascending: true }).limit(100);
     
@@ -51,12 +47,17 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
   useEffect(() => {
     loadMessages();
-    const channel = supabase.channel(`chat_${chatId || group?.id}`)
+    
+    // --- НАДЕЖНОЕ ПРОСЛУШИВАНИЕ ---
+    // Слушаем ВСЕ сообщения, а фильтруем уже в коде (это спасает от багов Realtime)
+    const channel = supabase.channel(`chat_updates_${chatId || group?.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
-        const matchesChat = chatId && payload.new.chat_id === chatId;
-        const matchesGroup = group && payload.new.group_id === group.id;
+        
+        // Проверяем, относится ли сообщение к текущему чату/каналу
+        const isCurrentChat = chatId && payload.new.chat_id === chatId;
+        const isCurrentGroup = group && payload.new.group_id === group.id;
 
-        if (matchesChat || matchesGroup) {
+        if (isCurrentChat || isCurrentGroup) {
           if (payload.eventType === 'INSERT') {
             setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
           }
@@ -68,13 +69,15 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
             }
           }
         }
-      }).subscribe();
+      }).subscribe((status) => {
+        console.log('Статус Realtime:', status); // Если увидишь SUBSCRIBED — всё работает
+      });
+      
     return () => { supabase.removeChannel(channel); };
   }, [loadMessages, chatId, group]);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
-  // --- 2. ОТПРАВКА ТЕКСТА (С ИСПРАВЛЕНИЕМ ДЛЯ КАНАЛОВ) ---
   const handleSend = async () => {
     if (!input.trim() || !user || !canPost) return;
     const text = input;
@@ -89,7 +92,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     const tempId = `temp-${Date.now()}`;
     setMessages(prev => [...prev, { id: tempId, sender_id: user.id, content: text, created_at: new Date().toISOString() }]);
     
-    // ВАЖНО: Если это канал, chat_id = null
     const { data, error } = await supabase.from('messages').insert({ 
       sender_id: user.id, 
       content: text, 
@@ -98,14 +100,13 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }).select().single();
 
     if (error) {
-      alert('Ошибка отправки (проверьте права в БД): ' + error.message);
-      setMessages(prev => prev.filter(m => m.id !== tempId)); // Удаляем, если не сохранилось
+      alert('Ошибка отправки: ' + error.message);
+      setMessages(prev => prev.filter(m => m.id !== tempId)); 
     } else if (data) {
       setMessages(prev => prev.map(m => m.id === tempId ? data : m));
     }
   };
 
-  // --- 3. ЗАГРУЗКА ФАЙЛОВ (ФОТО/МУЗЫКА) ---
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'image' | 'audio') => {
     const file = e.target.files?.[0];
     if (!file || !user || !canPost) return;
@@ -116,7 +117,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     if (uploadError) { alert('Ошибка загрузки файла: ' + uploadError.message); return; }
     const { data } = supabase.storage.from('media').getPublicUrl(fileName);
     
-    // Отправляем в базу (тоже с проверкой на группу)
     const { error: dbError } = await supabase.from('messages').insert({ 
       sender_id: user.id, 
       content: file.name, 
@@ -129,7 +129,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     if (dbError) alert('Ошибка сохранения медиа: ' + dbError.message);
   };
 
-  // --- 4. УДАЛЕНИЕ СООБЩЕНИЙ ---
   const deleteForMe = async () => {
     if (!selectedMsg || !user) return;
     setMessages(prev => prev.filter(m => m.id !== selectedMsg.id)); 
@@ -144,7 +143,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     await supabase.from('messages').update({ is_deleted: true, content: 'Сообщение удалено', media_url: null }).eq('id', selectedMsg.id);
   };
 
-  // --- 5. ОТПРАВКА ПОДАРКА ---
   const handleSendGift = async () => {
     if (!user || !peer) return;
     setIsSendingGift(true);
@@ -168,7 +166,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   return (
     <div className="flex flex-col h-[100dvh]" style={{ background: 'var(--app-bg)' }}>
       
-      {/* МОДАЛКА ГАЛОЧКИ */}
       <AnimatePresence>
         {showVerifiedModal && (
           <div className="fixed inset-0 z-[99999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setShowVerifiedModal(false)}>
@@ -182,7 +179,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* ШАПКА */}
       <div className="flex items-center justify-between px-2 py-2 border-b z-20 liquid-glass">
         <button onClick={onBack} className="p-2 rounded-full active:scale-90 transition-transform text-white"><BackIcon size={24} /></button>
         <div onClick={() => onViewProfile(group ? group.id : peer?.id, !!group)} className="flex flex-col items-center cursor-pointer">
@@ -199,10 +195,14 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
           </div>
           {isChannel && <p className="text-[10px] text-gray-400">Канал</p>}
         </div>
-        {!group ? <button onClick={() => onCall(peer)} className="p-2 rounded-full active:scale-90 transition-transform text-blue-500"><PhoneIcon size={22} /></button> : <div className="w-10" />}
+        
+        {!group && peer?.id !== user?.id ? (
+          <button onClick={() => onCall(peer)} className="p-2 rounded-full active:scale-90 transition-transform text-blue-500"><PhoneIcon size={22} /></button>
+        ) : (
+          <div className="w-10" /> 
+        )}
       </div>
 
-      {/* ЛЕНТА СООБЩЕНИЙ */}
       <div className="flex-1 overflow-y-auto p-4 relative">
         <div className="chat-cobweb-overlay"><div className="cobweb-full"></div></div>
         <div className="flex flex-col gap-2 relative z-10">
@@ -221,7 +221,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         </div>
       </div>
 
-      {/* МЕНЮ СООБЩЕНИЯ */}
       <AnimatePresence>
         {selectedMsg && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
@@ -238,7 +237,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* МОДАЛКА ПОДАРКА */}
       <AnimatePresence>
         {showGiftModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
@@ -261,7 +259,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* ПАНЕЛЬ ВВОДА */}
       <div className="p-2 pb-safe liquid-glass">
         {canPost ? (
           <div className="flex items-center gap-1">
@@ -269,7 +266,10 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
             <input type="file" ref={imageInputRef} hidden accept="image/*" onChange={(e) => handleFileUpload(e, 'image')} />
             <button onClick={() => musicInputRef.current?.click()} className="p-2 text-white/70"><MusicIcon size={22} /></button>
             <input type="file" ref={musicInputRef} hidden accept="audio/*" onChange={(e) => handleFileUpload(e, 'audio')} />
-            {!group && <button onClick={() => setShowGiftModal(true)} className="p-2 text-white/70"><GiftIcon size={22} /></button>}
+            
+            {!group && peer?.id !== user?.id && (
+              <button onClick={() => setShowGiftModal(true)} className="p-2 text-white/70"><GiftIcon size={22} /></button>
+            )}
 
             <input 
               type="text" 
