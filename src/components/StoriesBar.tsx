@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom'; // <-- ВОТ ЭТО РЕШИТ ПРОБЛЕМУ С ПАНЕЛЬЮ
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -119,8 +120,8 @@ export default function StoriesBar() {
       <div className="flex gap-4 px-4 py-3 overflow-x-auto scrollbar-hide">
         {/* Кнопка добавления */}
         <div className="flex flex-col items-center gap-1 cursor-pointer flex-shrink-0" onClick={() => setShowAddModal(true)}>
-          <div className="w-16 h-16 rounded-full border-2 border-dashed border-white/30 flex items-center justify-center bg-white/5 active:scale-95 transition-transform relative">
-            <img src={profile?.avatar_url || ''} className="absolute inset-0 w-full h-full object-cover rounded-full opacity-30" />
+          <div className="w-16 h-16 rounded-full border-2 border-dashed border-white/30 flex items-center justify-center bg-white/5 active:scale-95 transition-transform relative overflow-hidden">
+            {profile?.avatar_url && <img src={profile.avatar_url} className="absolute inset-0 w-full h-full object-cover opacity-40" />}
             <PlusIcon size={24} className="text-white relative z-10" />
           </div>
           <span className="text-[10px] text-white/70">Ваша история</span>
@@ -138,126 +139,125 @@ export default function StoriesBar() {
         ))}
       </div>
 
-      {/* МОДАЛКА ДОБАВЛЕНИЯ (РЕДАКТОР) */}
-      <AnimatePresence>
-        {showAddModal && (
-          <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }} className="fixed inset-0 z-[99999] bg-black flex flex-col">
-            
-            {/* Шапка редактора */}
-            <div className="flex justify-between items-center p-4 z-20 bg-black/50 backdrop-blur-md">
-              <button onClick={() => { setShowAddModal(false); resetAddForm(); }} className="text-white font-medium">Отмена</button>
-              <h2 className="text-white font-bold">Новая история</h2>
-              {previewUrl ? (
-                <button onClick={handleUpload} disabled={isUploading} className="text-blue-400 font-bold disabled:opacity-50">
-                  {isUploading ? 'Загрузка...' : 'Опубликовать'}
-                </button>
-              ) : <div className="w-16" />}
-            </div>
+      {/* МОДАЛКА ДОБАВЛЕНИЯ (ТЕЛЕПОРТИРУЕТСЯ В BODY) */}
+      {showAddModal && createPortal(
+        <motion.div 
+          initial={{ opacity: 0, y: '100%' }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: '100%' }} 
+          className="fixed inset-0 z-[999999] bg-black flex flex-col w-screen h-[100dvh]"
+        >
+          {/* Шапка редактора */}
+          <div className="flex justify-between items-center p-4 z-20 bg-black/80 backdrop-blur-md border-b border-white/10">
+            <button onClick={() => { setShowAddModal(false); resetAddForm(); }} className="text-white font-medium text-sm">Отмена</button>
+            <h2 className="text-white font-bold text-sm">Новая история</h2>
+            {previewUrl ? (
+              <button onClick={handleUpload} disabled={isUploading} className="text-blue-500 font-bold text-sm disabled:opacity-50">
+                {isUploading ? '...' : 'Готово'}
+              </button>
+            ) : <div className="w-12" />}
+          </div>
 
-            {/* Зона редактирования фото */}
-            <div className="flex-1 relative flex items-center justify-center overflow-hidden bg-[#111]">
-              {previewUrl ? (
-                <motion.div 
-                  drag 
-                  dragConstraints={{ left: -100, right: 100, top: -100, bottom: 100 }} 
-                  className="w-full h-full flex items-center justify-center cursor-grab active:cursor-grabbing"
-                >
-                  {selectedFile?.type.startsWith('video') ? (
-                    <video src={previewUrl} className="max-w-none w-full h-full object-cover" />
-                  ) : (
-                    <img src={previewUrl} className="max-w-none w-full h-full object-cover pointer-events-none" />
-                  )}
-                </motion.div>
-              ) : (
-                <div onClick={() => fileInputRef.current?.click()} className="absolute inset-4 border-2 border-dashed border-white/20 rounded-3xl flex flex-col items-center justify-center cursor-pointer bg-white/5">
-                  <div className="w-16 h-16 bg-white/10 rounded-full flex items-center justify-center mb-4">
-                    <PlusIcon size={32} className="text-white" />
-                  </div>
-                  <p className="text-white/70 font-medium">Выбрать фото или видео</p>
+          {/* Зона редактирования фото (ИСПРАВЛЕН РАЗМЕР) */}
+          <div className="flex-1 relative flex items-center justify-center overflow-hidden bg-[#0a0a0a]">
+            {previewUrl ? (
+              <motion.div 
+                drag 
+                dragConstraints={{ left: -150, right: 150, top: -150, bottom: 150 }} 
+                className="w-full h-full flex items-center justify-center cursor-grab active:cursor-grabbing"
+              >
+                {selectedFile?.type.startsWith('video') ? (
+                  <video src={previewUrl} className="w-full h-full object-cover" />
+                ) : (
+                  <img src={previewUrl} className="w-full h-full object-cover pointer-events-none" />
+                )}
+              </motion.div>
+            ) : (
+              <div onClick={() => fileInputRef.current?.click()} className="absolute inset-4 border-2 border-dashed border-white/20 rounded-3xl flex flex-col items-center justify-center cursor-pointer bg-white/5">
+                <div className="w-16 h-16 bg-white/10 rounded-full flex items-center justify-center mb-4">
+                  <PlusIcon size={32} className="text-white" />
                 </div>
-              )}
-              <input type="file" ref={fileInputRef} hidden accept="image/*,video/*" onChange={handleFileSelect} />
-            </div>
-
-            {/* Панель инструментов (Подпись + Время) */}
-            {previewUrl && (
-              <div className="p-4 bg-black border-t border-white/10 space-y-4 z-20 pb-safe">
-                <input 
-                  type="text" 
-                  value={caption} 
-                  onChange={e => setCaption(e.target.value)} 
-                  placeholder="Добавить текст..." 
-                  className="w-full bg-transparent text-white text-center font-medium outline-none placeholder-white/40" 
-                />
-                <div>
-                  <p className="text-xs text-gray-400 mb-2 text-center">Время показа</p>
-                  <div className="flex gap-2">
-                    {[1, 6, 24, 48].map(h => (
-                      <button key={h} onClick={() => setDuration(h)} className={`flex-1 py-2 rounded-xl text-sm font-bold transition-colors ${duration === h ? 'bg-blue-500 text-white' : 'bg-white/10 text-gray-400'}`}>
-                        {h} ч
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <p className="text-white/70 font-medium">Выбрать фото или видео</p>
               </div>
             )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <input type="file" ref={fileInputRef} hidden accept="image/*,video/*" onChange={handleFileSelect} />
+          </div>
 
-      {/* ПРОСМОТР ИСТОРИИ */}
-      <AnimatePresence>
-        {showViewer && (
-          <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} className="fixed inset-0 z-[99999] bg-black flex flex-col justify-center" onClick={() => setShowViewer(null)}>
+          {/* Панель инструментов (Подпись + Время) */}
+          {previewUrl && (
+            <div className="p-4 bg-black border-t border-white/10 space-y-4 z-20 pb-10">
+              <input 
+                type="text" 
+                value={caption} 
+                onChange={e => setCaption(e.target.value)} 
+                placeholder="Добавить текст..." 
+                className="w-full bg-transparent text-white text-center font-medium outline-none placeholder-white/40" 
+              />
+              <div className="flex gap-2">
+                {[1, 6, 24, 48].map(h => (
+                  <button key={h} onClick={() => setDuration(h)} className={`flex-1 py-2 rounded-xl text-xs font-bold transition-colors ${duration === h ? 'bg-blue-500 text-white' : 'bg-white/10 text-gray-400'}`}>
+                    {h} ч
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </motion.div>,
+        document.body
+      )}
+
+      {/* ПРОСМОТР ИСТОРИИ (ТЕЛЕПОРТИРУЕТСЯ В BODY) */}
+      {showViewer && createPortal(
+        <motion.div 
+          initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} 
+          className="fixed inset-0 z-[999999] bg-black flex flex-col justify-center w-screen h-[100dvh]" 
+          onClick={() => setShowViewer(null)}
+        >
+          {/* Прогресс-бар */}
+          <div className="absolute top-4 left-4 right-4 z-30 flex gap-1">
+            <div className="h-1 flex-1 bg-white/30 rounded-full overflow-hidden">
+               <motion.div initial={{ width: 0 }} animate={{ width: '100%' }} transition={{ duration: 5, repeat: Infinity }} className="h-full bg-white" />
+            </div>
+          </div>
+
+          {/* Шапка пользователя */}
+          <div className="absolute top-8 left-4 right-4 z-30 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <img src={showViewer.profiles?.avatar_url} className="w-8 h-8 rounded-full border border-white/50" />
+              <p className="text-white font-bold text-sm">{showViewer.profiles?.display_name}</p>
+            </div>
+            <button onClick={(e) => { e.stopPropagation(); setShowViewer(null); }} className="text-white"><XIcon size={24} /></button>
+          </div>
+
+          {/* Сама история */}
+          <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
+            {showViewer.media_type === 'video' ? (
+              <video src={showViewer.media_url} autoPlay loop className="w-full h-full object-contain" />
+            ) : (
+              <img src={showViewer.media_url} className="w-full h-full object-contain" />
+            )}
             
-            {/* Прогресс-бар */}
-            <div className="absolute top-4 left-4 right-4 z-30 flex gap-1">
-              <div className="h-1 flex-1 bg-white/30 rounded-full overflow-hidden">
-                 <motion.div initial={{ width: 0 }} animate={{ width: '100%' }} transition={{ duration: 5, repeat: Infinity }} className="h-full bg-white" />
+            {showViewer.caption && (
+              <div className="absolute bottom-24 left-4 right-4 z-30">
+                <p className="text-white text-lg font-bold text-center drop-shadow-lg bg-black/40 p-3 rounded-2xl backdrop-blur-sm">{showViewer.caption}</p>
               </div>
-            </div>
+            )}
+          </div>
 
-            {/* Шапка пользователя */}
-            <div className="absolute top-8 left-4 right-4 z-30 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <img src={showViewer.profiles?.avatar_url} className="w-8 h-8 rounded-full border border-white/50" />
-                <p className="text-white font-bold text-sm">{showViewer.profiles?.display_name}</p>
-              </div>
-              <button onClick={(e) => { e.stopPropagation(); setShowViewer(null); }} className="text-white"><XIcon size={24} /></button>
+          {/* Нижняя панель плеера */}
+          <div className="absolute bottom-0 left-0 right-0 p-6 pb-10 z-30 bg-gradient-to-t from-black to-transparent flex items-center justify-between">
+            <div className="flex items-center gap-2 text-white/80 bg-white/10 px-3 py-1.5 rounded-full backdrop-blur-md">
+              <EyeIcon size={18} /> <span className="text-sm font-bold">{viewsCount}</span>
             </div>
-
-            {/* Сама история */}
-            <div className="relative w-full h-[80vh] flex items-center justify-center overflow-hidden">
-              {showViewer.media_type === 'video' ? (
-                <video src={showViewer.media_url} autoPlay loop className="w-full h-full object-contain" />
-              ) : (
-                <img src={showViewer.media_url} className="w-full h-full object-contain" />
-              )}
-              
-              {/* Подпись */}
-              {showViewer.caption && (
-                <div className="absolute bottom-10 left-4 right-4 z-30">
-                  <p className="text-white text-lg font-bold text-center drop-shadow-lg bg-black/40 p-3 rounded-2xl backdrop-blur-sm">{showViewer.caption}</p>
-                </div>
-              )}
+            
+            <div className="flex items-center gap-2">
+              <button onClick={(e) => toggleLike(e)} className="p-3 bg-white/10 rounded-full backdrop-blur-md active:scale-90 transition-transform">
+                <HeartIcon size={24} color={isLiked ? '#ef4444' : 'white'} />
+              </button>
+              <button className="p-3 bg-white/10 rounded-full backdrop-blur-md text-white"><SendIcon size={24} /></button>
             </div>
-
-            {/* Нижняя панель (Лайки, Просмотры, Ответ) */}
-            <div className="absolute bottom-0 left-0 right-0 p-4 z-30 bg-gradient-to-t from-black to-transparent flex items-center justify-between">
-              <div className="flex items-center gap-2 text-white/80 bg-white/10 px-3 py-1.5 rounded-full backdrop-blur-md">
-                <EyeIcon size={18} /> <span className="text-sm font-bold">{viewsCount}</span>
-              </div>
-              
-              <div className="flex items-center gap-2">
-                <button onClick={(e) => toggleLike(e)} className="p-3 bg-white/10 rounded-full backdrop-blur-md active:scale-90 transition-transform">
-                  <HeartIcon size={24} color={isLiked ? '#ef4444' : 'white'} />
-                </button>
-                <button className="p-3 bg-white/10 rounded-full backdrop-blur-md text-white"><SendIcon size={24} /></button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </motion.div>,
+        document.body
+      )}
     </>
   );
 }
