@@ -27,7 +27,6 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
     const timer = setTimeout(() => setLoading(false), 4000);
 
     try {
-      // Личные чаты
       const { data: myChats } = await supabase.from('chats').select('*').or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`);
       if (myChats) {
         const visibleChats = myChats.filter(c => !c.deleted_for?.includes(user.id));
@@ -43,13 +42,11 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
         } else { setChats([]); }
       }
 
-      // Группы и каналы
       const { data: myGroups } = await supabase.from('group_members').select('group_id, groups(*)').eq('user_id', user.id);
       if (myGroups) {
-        setGroups(myGroups.map(gm => ({ ...gm.groups, itemType: 'group' })));
+        setGroups(myGroups.map(gm => ({ ...gm.groups, itemType: 'group' })).filter(g => g.id));
       }
 
-      // Избранное
       const { data: sChat } = await supabase.rpc('get_or_create_self_chat');
       if (sChat) setSavedMessagesChatId(sChat);
 
@@ -57,9 +54,11 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
     finally { clearTimeout(timer); setLoading(false); }
   }, [user]);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  // ВОТ ТУТ ИСПРАВЛЕНИЕ (ШАГ 4): Добавлена зависимость от user, чтобы обновлять список при автоподписке
+  useEffect(() => { 
+    if (user) loadData(); 
+  }, [loadData, user]);
 
-  // УДАЛЕНИЕ / ВЫХОД
   const deleteChatForMe = async () => {
     if (!selectedChat || !user) return;
     const chatToDelete = selectedChat;
@@ -104,7 +103,7 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
         <CreateGroupModal 
           type={createType} 
           onClose={() => setCreateType(null)} 
-          onSuccess={(id) => { setCreateType(null); loadData(); }} // Обновляем список после создания
+          onSuccess={(id) => { setCreateType(null); loadData(); }} 
         />
       )}
 
@@ -138,7 +137,7 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
                   fallbackText={g.name[0]}
                   name={g.name}
                   message={g.type === 'channel' ? 'Канал' : 'Группа'}
-                  onClick={() => onOpenChat(null, null, g)} // <-- СРАЗУ ОТКРЫВАЕТ ЧАТ
+                  onClick={() => onOpenChat(null, null, g)}
                   onContextMenu={(e: any) => { e.preventDefault(); setSelectedChat(g); }}
                   onTouchStart={() => handleTouchStart(g)}
                   onTouchEnd={handleTouchEnd}
@@ -154,7 +153,7 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
                   name={c.peer.display_name || c.peer.username} 
                   message="Нажмите, чтобы открыть" 
                   isVerified={c.peer.is_verified}
-                  onClick={() => onOpenChat(c.id, c.peer, null)} // <-- Открывает личный чат
+                  onClick={() => onOpenChat(c.id, c.peer, null)} 
                   onContextMenu={(e: any) => { e.preventDefault(); setSelectedChat(c); }}
                   onTouchStart={() => handleTouchStart(c)}
                   onTouchEnd={handleTouchEnd}
