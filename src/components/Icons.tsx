@@ -7,6 +7,11 @@ interface IconProps {
   color?: string;
 }
 
+// Расширенный интерфейс для галочки (поддерживает типы)
+interface VerifiedIconProps extends IconProps {
+  type?: 'blogger' | 'creator' | 'moderator' | 'black' | 'none';
+}
+
 export const BackIcon = ({ size = 24, className = "", color = "currentColor" }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
 );
@@ -79,19 +84,25 @@ export const ChannelIcon = ({ size = 24, className = "", color = "currentColor" 
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
 );
 
-// КРАСИВАЯ СИНЕ-ГОЛУБАЯ ПЛАШКА С БЕЛОЙ ГАЛОЧКОЙ
-export const VerifiedIcon = ({ size = 24, className = "" }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
-    <path d="M12 2L14.5 4.5H18V8L20.5 10.5L18 13V16.5H14.5L12 19L9.5 16.5H6V13L3.5 10.5L6 8V4.5H9.5L12 2Z" fill="url(#verifiedGrad)" />
-    <path d="M9.5 12L11 13.5L14.5 10" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    <defs>
-      <linearGradient id="verifiedGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#3b82f6" />
-        <stop offset="100%" stopColor="#06b6d4" />
-      </linearGradient>
-    </defs>
-  </svg>
-);
+// --- ОБНОВЛЕННАЯ ГАЛОЧКА (С ЦВЕТАМИ) ---
+export const VerifiedIcon = ({ size = 24, className = "", type = 'blogger' }: VerifiedIconProps) => {
+  if (type === 'none') return null;
+
+  const colors = {
+    blogger: { bg: '#3b82f6', star: '#ffffff' }, // Синяя (Блогеры)
+    creator: { bg: '#eab308', star: '#ffffff' }, // Желтая (Создатели)
+    moderator: { bg: '#ef4444', star: '#ffffff' }, // Красная (Модераторы)
+    black: { bg: '#111111', star: '#888888' },   // Черная (Без обозначения)
+  };
+  const c = colors[type] || colors.blogger;
+
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+      <path d="M12 2L14.5 4.5H18V8L20.5 10.5L18 13V16.5H14.5L12 19L9.5 16.5H6V13L3.5 10.5L6 8V4.5H9.5L12 2Z" fill={c.bg} />
+      <path d="M9.5 12L11 13.5L14.5 10" stroke={c.star} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+};
 
 export const UserIcon = ({ size = 24, className = "", color = "currentColor" }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
@@ -139,7 +150,6 @@ export const GiftIcon = ({ size = 24, className = "", color = "currentColor" }: 
   </svg>
 );
 
-// РАБОЧАЯ ЗВЕЗДА ДЛЯ РЕЙТИНГА
 export const StarIcon = ({ size = 24, className = "", color = "currentColor" }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={color} xmlns="http://www.w3.org/2000/svg" className={className}>
     <path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
