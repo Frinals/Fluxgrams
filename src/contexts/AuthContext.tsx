@@ -40,6 +40,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err) { console.error(err); }
   };
 
+  // Функция "пульса" (сообщаем базе, что мы онлайн)
+  const updateLastSeen = async (uid: string) => {
+    if (!navigator.onLine) return;
+    await supabase.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', uid);
+  };
+
   useEffect(() => {
     let isMounted = true;
 
@@ -56,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         if (session?.user) {
           fetchProfile(session.user.id);
+          updateLastSeen(session.user.id);
         }
       }
     };
@@ -69,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       if (session?.user) {
         fetchProfile(session.user.id);
+        updateLastSeen(session.user.id);
       } else {
         setProfile(null); 
         localStorage.removeItem('cached_profile');
@@ -77,6 +85,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => { isMounted = false; listener.subscription.unsubscribe(); };
   }, []);
+
+  // СТАРТУЕМ ТАЙМЕР: обновляем last_seen каждую минуту
+  useEffect(() => {
+    if (!user) return;
+    const interval = setInterval(() => {
+      updateLastSeen(user.id);
+    }, 60000); // 1 минута
+    return () => clearInterval(interval);
+  }, [user]);
 
   const refreshProfile = async () => { if (user) await fetchProfile(user.id); };
 
@@ -110,6 +127,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    if (user) {
+       await supabase.from('profiles').update({ last_seen: new Date(Date.now() - 300000).toISOString() }).eq('id', user.id); // Сбрасываем статус при выходе
+    }
     await supabase.auth.signOut();
     setProfile(null); setUser(null); setSession(null); 
     localStorage.removeItem('cached_profile');
