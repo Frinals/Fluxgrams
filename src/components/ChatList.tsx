@@ -42,9 +42,18 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
         } else { setChats([]); }
       }
 
-      const { data: myGroups } = await supabase.from('group_members').select('group_id, groups(*)').eq('user_id', user.id);
+      // ВОТ ЗДЕСЬ МЫ БЕРЕМ РОЛЬ
+      const { data: myGroups } = await supabase.from('group_members').select('role, group_id, groups(*)').eq('user_id', user.id);
       if (myGroups) {
-        setGroups(myGroups.map(gm => ({ ...gm.groups, itemType: 'group' })).filter(g => g.id));
+        const formattedGroups = myGroups.map(gm => {
+          if (!gm.groups) return null;
+          return { 
+            ...gm.groups, 
+            itemType: 'group',
+            my_role: gm.role // <-- Сохраняем твою роль (creator/admin/member)
+          };
+        }).filter(g => g !== null);
+        setGroups(formattedGroups);
       }
 
       const { data: sChat } = await supabase.rpc('get_or_create_self_chat');
@@ -54,7 +63,6 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
     finally { clearTimeout(timer); setLoading(false); }
   }, [user]);
 
-  // ВОТ ТУТ ИСПРАВЛЕНИЕ (ШАГ 4): Добавлена зависимость от user, чтобы обновлять список при автоподписке
   useEffect(() => { 
     if (user) loadData(); 
   }, [loadData, user]);
