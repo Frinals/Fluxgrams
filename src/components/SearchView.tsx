@@ -14,17 +14,9 @@ export default function SearchView({ onOpenChat, onViewProfile, onOpenGroup }: a
     
     const search = async () => {
       setLoading(true);
-      
-      // Ищем пользователей
       const { data: users } = await supabase.from('profiles').select('*').or(`username.ilike.%${query}%,display_name.ilike.%${query}%`).neq('id', user?.id).limit(10);
-      
-      // Ищем каналы и группы
       const { data: groups } = await supabase.from('groups').select('*').or(`username.ilike.%${query}%,name.ilike.%${query}%`).limit(10);
-
-      setResults({ 
-        users: users || [], 
-        groups: groups || [] 
-      });
+      setResults({ users: users || [], groups: groups || [] });
       setLoading(false);
     };
     const timer = setTimeout(search, 400); return () => clearTimeout(timer);
@@ -34,10 +26,10 @@ export default function SearchView({ onOpenChat, onViewProfile, onOpenGroup }: a
     const { data: existingChat } = await supabase.from('chats').select('*').or(`and(user1_id.eq.${user.id},user2_id.eq.${peer.id}),and(user1_id.eq.${peer.id},user2_id.eq.${user.id})`).maybeSingle();
     if (existingChat) {
       await supabase.from('chats').update({ deleted_for: (existingChat.deleted_for || []).filter((id: string) => id !== user.id) }).eq('id', existingChat.id);
-      onOpenChat(existingChat.id, peer);
+      onOpenChat(existingChat.id, peer, null);
     } else {
       const { data: newChat } = await supabase.from('chats').insert({ user1_id: user.id, user2_id: peer.id }).select().single();
-      if (newChat) onOpenChat(newChat.id, peer);
+      if (newChat) onOpenChat(newChat.id, peer, null);
     }
   };
 
@@ -74,7 +66,7 @@ export default function SearchView({ onOpenChat, onViewProfile, onOpenGroup }: a
             <p className="text-xs font-bold text-gray-500 uppercase mb-2">Пользователи</p>
             {results.users.map((p) => (
               <div key={p.id} className="flex items-center gap-3 p-3 rounded-2xl mb-2 bg-white/5">
-                <div onClick={() => onViewProfile(p.id)} className="w-12 h-12 rounded-full overflow-hidden cursor-pointer bg-blue-500 flex items-center justify-center text-white font-bold">
+                <div onClick={() => onViewProfile(p.id, false)} className="w-12 h-12 rounded-full overflow-hidden cursor-pointer bg-blue-500 flex items-center justify-center text-white font-bold">
                   {p.avatar_url ? <img src={p.avatar_url} className="w-full h-full object-cover" /> : (p.display_name || 'U')[0]}
                 </div>
                 <div className="flex-1">
