@@ -2,9 +2,6 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 import { supabase, Profile } from '@/lib/supabase';
 import type { Session, User } from '@supabase/supabase-js';
 
-// ВСТАВЬ СЮДА ID СВОЕГО ОФИЦИАЛЬНОГО КАНАЛА
-const DEFAULT_CHANNEL_ID = 'ТВОЙ_UUID_КАНАЛА_ЗДЕСЬ'; 
-
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
@@ -43,22 +40,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err) { console.error(err); }
   };
 
-  // --- ФУНКЦИЯ АВТОПОДПИСКИ ---
+  // --- АВТОПОДПИСКА НА ТВОЙ КАНАЛ ---
   const autoJoinDefaultChannel = async (uid: string) => {
     if (!navigator.onLine) return;
     try {
-      // 1. Проверяем, есть ли уже подписка
+      // ВОТ ТУТ ТВОЙ ЮЗЕРНЕЙМ. Если канал называется по-другому, поменяй 'flux_official' на свой
+      const { data: channel } = await supabase
+        .from('groups')
+        .select('id')
+        .eq('username', 'flux_official') 
+        .maybeSingle();
+
+      if (!channel) return; 
+
       const { data: existingMember } = await supabase
         .from('group_members')
         .select('id')
-        .eq('group_id', DEFAULT_CHANNEL_ID)
+        .eq('group_id', channel.id)
         .eq('user_id', uid)
         .maybeSingle();
 
-      // 2. Если нет — добавляем
       if (!existingMember) {
         await supabase.from('group_members').insert({
-          group_id: DEFAULT_CHANNEL_ID,
+          group_id: channel.id,
           user_id: uid,
           role: 'member'
         });
@@ -84,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         if (session?.user) {
           fetchProfile(session.user.id);
-          autoJoinDefaultChannel(session.user.id); // <-- ВЫЗЫВАЕМ АВТОПОДПИСКУ
+          autoJoinDefaultChannel(session.user.id); // Подписываем при входе
         }
       }
     };
@@ -98,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       if (session?.user) {
         fetchProfile(session.user.id);
-        autoJoinDefaultChannel(session.user.id); // <-- ВЫЗЫВАЕМ АВТОПОДПИСКУ
+        autoJoinDefaultChannel(session.user.id); // Подписываем при регистрации
       } else {
         setProfile(null); 
         localStorage.removeItem('cached_profile');
@@ -108,32 +112,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { isMounted = false; listener.subscription.unsubscribe(); };
   }, []);
 
-  // ... (Остальные функции signIn, signUp, signOut и т.д. оставь без изменений, как было)
-  // Просто убедись, что они есть в файле.
-  
   const refreshProfile = async () => { if (user) await fetchProfile(user.id); };
+
   const signIn = async (email: string, password: string) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return { error: error.message };
+    if (data.user && !data.user.email_confirmed_at) {
+      setNeedsEmailVerification(true);
+      return { error: null, needsVerification: true };
+    }
     return { error: null };
   };
+
   const signUp = async (email: string, password: string, username: string, displayName: string) => {
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) return { error: error.message };
-    if (data.user) await supabase.from('profiles').insert({ id: data.user.id, username, display_name: displayName });
+    if (data.user) {
+      await supabase.from('profiles').insert({ id: data.user.id, username, display_name: displayName });
+    }
     return { error: null };
   };
+
   const verifyOtp = async (email: string, token: string) => {
     const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
     return { error: error?.message ?? null };
   };
+
   const resendOtp = async (email: string) => {
     const { error } = await supabase.auth.resend({ type: 'signup', email });
     return { error: error?.message ?? null };
   };
+
   const signOut = async () => {
     await supabase.auth.signOut();
-    setProfile(null); setUser(null); setSession(null); localStorage.removeItem('cached_profile');
+    setProfile(null); setUser(null); setSession(null); 
+    localStorage.removeItem('cached_profile');
   };
 
   return (
