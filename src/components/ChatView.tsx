@@ -24,7 +24,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const musicInputRef = useRef<HTMLInputElement>(null);
 
   const isChannel = group?.type === 'channel';
-  const isCreator = group?.creator_id === user?.id;
+  // ИСПРАВЛЕНИЕ: Проверяем и creator_id, и роль из ChatList
+  const isCreator = group?.creator_id === user?.id || group?.my_role === 'creator';
   const canPost = !group || !isChannel || isCreator; 
 
   const loadMessages = useCallback(async () => {
@@ -48,12 +49,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   useEffect(() => {
     loadMessages();
     
-    // --- НАДЕЖНОЕ ПРОСЛУШИВАНИЕ ---
-    // Слушаем ВСЕ сообщения, а фильтруем уже в коде (это спасает от багов Realtime)
     const channel = supabase.channel(`chat_updates_${chatId || group?.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
-        
-        // Проверяем, относится ли сообщение к текущему чату/каналу
         const isCurrentChat = chatId && payload.new.chat_id === chatId;
         const isCurrentGroup = group && payload.new.group_id === group.id;
 
@@ -69,9 +66,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
             }
           }
         }
-      }).subscribe((status) => {
-        console.log('Статус Realtime:', status); // Если увидишь SUBSCRIBED — всё работает
-      });
+      }).subscribe();
       
     return () => { supabase.removeChannel(channel); };
   }, [loadMessages, chatId, group]);
@@ -289,4 +284,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-}
+      }
