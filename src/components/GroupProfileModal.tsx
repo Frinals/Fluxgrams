@@ -36,11 +36,9 @@ export default function GroupProfileModal({ groupId, onClose, onOpenChat, onView
           setIsCreator(g.creator_id === user?.id);
         }
 
-        // 1. Получаем участников (только их user_id и role)
         const { data: m } = await supabase.from('group_members').select('role, user_id').eq('group_id', groupId);
         
         if (m) {
-          // 2. Отдельно подтягиваем их профили
           if (m.length > 0) {
             const userIds = m.map(item => item.user_id);
             const { data: profilesData } = await supabase.from('profiles').select('*').in('id', userIds);
@@ -215,7 +213,7 @@ export default function GroupProfileModal({ groupId, onClose, onOpenChat, onView
                     <p className="text-xs text-gray-400">@{m.profiles?.username || 'user'}</p>
                   </div>
                   {m.role === 'creator' && <span className="text-xs font-bold text-blue-500 bg-blue-500/10 px-2 py-1 rounded">Владелец</span>}
-                </m.div>
+                </div>
               ))}
             </div>
           </motion.div>
