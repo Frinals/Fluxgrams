@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { XIcon, EditIcon, ChatIcon, ImageIcon, UsersIcon, VerifiedIcon } from '@/components/Icons';
+import { XIcon, EditIcon, ChatIcon, ImageIcon, UsersIcon } from '@/components/Icons';
 
 export default function GroupProfileModal({ groupId, onClose, onOpenChat, onViewProfile }: any) {
   const { user } = useAuth();
@@ -12,14 +12,12 @@ export default function GroupProfileModal({ groupId, onClose, onOpenChat, onView
   const [isCreator, setIsCreator] = useState(false);
   const [loading, setLoading] = useState(true);
   
-  // Режим редактирования
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  // Просмотр участников
   const [showMembers, setShowMembers] = useState(false);
 
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -38,10 +36,23 @@ export default function GroupProfileModal({ groupId, onClose, onOpenChat, onView
           setIsCreator(g.creator_id === user?.id);
         }
 
-        const { data: m } = await supabase.from('group_members').select('role, profiles(*)').eq('group_id', groupId);
+        // 1. Получаем участников (только их user_id и role)
+        const { data: m } = await supabase.from('group_members').select('role, user_id').eq('group_id', groupId);
+        
         if (m) {
-          setMembers(m);
-          if (m.some(item => item.profiles.id === user?.id)) setIsMember(true);
+          // 2. Отдельно подтягиваем их профили
+          if (m.length > 0) {
+            const userIds = m.map(item => item.user_id);
+            const { data: profilesData } = await supabase.from('profiles').select('*').in('id', userIds);
+            
+            const combinedMembers = m.map(member => ({
+              role: member.role,
+              profiles: profilesData?.find(p => p.id === member.user_id) || { id: member.user_id, display_name: 'Пользователь' }
+            }));
+            
+            setMembers(combinedMembers);
+            if (combinedMembers.some(item => item.profiles.id === user?.id)) setIsMember(true);
+          }
         }
       } catch (err) {
         console.error(err);
@@ -97,12 +108,10 @@ export default function GroupProfileModal({ groupId, onClose, onOpenChat, onView
 
   return (
     <>
-      {/* ПОЛНОЭКРАННАЯ СТРАНИЦА (ВЫЕЗЖАЕТ СПРАВА) */}
       <motion.div 
         initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
         className="fixed inset-0 z-[9999] bg-[#0f1115] flex flex-col overflow-y-auto"
       >
-        {/* БАННЕР */}
         <div className="relative w-full h-48 bg-gradient-to-r from-blue-900 to-purple-900 flex-shrink-0">
           {group.banner_url && <img src={group.banner_url} className="w-full h-full object-cover" />}
           <button onClick={onClose} className="absolute top-4 left-4 p-2 bg-black/40 rounded-full text-white backdrop-blur-md z-10"><XIcon size={24} /></button>
@@ -115,7 +124,6 @@ export default function GroupProfileModal({ groupId, onClose, onOpenChat, onView
           )}
         </div>
 
-        {/* АВАТАРКА И ИМЯ */}
         <div className="relative px-4 flex flex-col items-center -mt-16 z-10">
           <div className="w-32 h-32 rounded-full border-4 border-[#0f1115] bg-gray-700 flex items-center justify-center text-4xl font-bold text-white shadow-xl overflow-hidden relative">
             {group.avatar_url ? <img src={group.avatar_url} className="w-full h-full object-cover" /> : group.name[0]}
@@ -145,7 +153,6 @@ export default function GroupProfileModal({ groupId, onClose, onOpenChat, onView
               <>
                 <div className="flex items-center justify-center gap-2">
                   <h2 className="text-2xl font-bold text-white">{group.name}</h2>
-                  {group.type === 'channel' && <VerifiedIcon size={20} className="text-blue-500" />}
                 </div>
                 <p className="text-[15px] text-blue-400">@{group.username || 'channel'}</p>
                 <div className="flex items-center justify-center gap-3 mt-2 text-sm text-gray-400">
@@ -158,14 +165,12 @@ export default function GroupProfileModal({ groupId, onClose, onOpenChat, onView
           </div>
         </div>
 
-        {/* ОПИСАНИЕ */}
         {!isEditing && group.description && (
           <div className="p-4 w-full max-w-md mx-auto mt-4">
              <p className="text-sm text-white bg-white/5 p-4 rounded-2xl border border-white/10">{group.description}</p>
           </div>
         )}
 
-        {/* КНОПКИ ДЕЙСТВИЙ */}
         {!isEditing && (
           <div className="p-4 w-full max-w-md mx-auto mt-2 space-y-3 pb-24">
             {isMember && (
@@ -192,7 +197,6 @@ export default function GroupProfileModal({ groupId, onClose, onOpenChat, onView
         )}
       </motion.div>
 
-      {/* СПИСОК УЧАСТНИКОВ (ВЫЕЗЖАЕТ ПОВЕРХ) */}
       <AnimatePresence>
         {showMembers && (
           <motion.div initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} className="fixed inset-0 z-[99999] bg-[#0f1115] flex flex-col">
@@ -211,7 +215,7 @@ export default function GroupProfileModal({ groupId, onClose, onOpenChat, onView
                     <p className="text-xs text-gray-400">@{m.profiles?.username || 'user'}</p>
                   </div>
                   {m.role === 'creator' && <span className="text-xs font-bold text-blue-500 bg-blue-500/10 px-2 py-1 rounded">Владелец</span>}
-                </div>
+                </m.div>
               ))}
             </div>
           </motion.div>
