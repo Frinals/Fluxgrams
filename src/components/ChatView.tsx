@@ -7,40 +7,49 @@ import GiftAnimation from './GiftAnimation';
 
 export default function ChatView({ chatId, peer, group, onBack, onCall, onViewProfile }: any) {
   const { user } = useAuth();
-  
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');
   const [selectedMsg, setSelectedMsg] = useState<any | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  
   const [showGiftModal, setShowGiftModal] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
-  const [giftType, setGiftType] = useState<'heart' | 'mask'>('heart');
+  const [giftType, setGiftType] = useState<'heart' | 'mask' | 'crown'>('heart');
   const [isSendingGift, setIsSendingGift] = useState(false);
   const [showVerifiedModal, setShowVerifiedModal] = useState(false);
+  
+  // Для просмотра медиа на весь экран
+  const [viewingMedia, setViewingMedia] = useState<string | null>(null);
+  const [mediaType, setMediaType] = useState<'image' | 'video' | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const musicInputRef = useRef<HTMLInputElement>(null);
 
   const isChannel = group?.type === 'channel';
-  // ИСПРАВЛЕНИЕ: Проверяем и creator_id, и роль из ChatList
   const isCreator = group?.creator_id === user?.id || group?.my_role === 'creator';
   const canPost = !group || !isChannel || isCreator; 
 
+  // ОБНОВЛЯЕМ ПРОЧИТАННЫЕ
+  const markAsRead = useCallback(async () => {
+    if (!user) return;
+    if (chatId && peer) {
+      const { data: chat } = await supabase.from('chats').select('*').eq('id', chatId).single();
+      if (chat) {
+        const field = chat.user1_id === user.id ? 'last_read_user1' : 'last_read_user2';
+        await supabase.from('chats').update({ [field]: new Date().toISOString() }).eq('id', chatId);
+      }
+    } else if (group) {
+      await supabase.from('group_members').update({ last_read_at: new Date().toISOString() }).eq('group_id', group.id).eq('user_id', user.id);
+    }
+  }, [chatId, peer, group, user]);
+
   const loadMessages = useCallback(async () => {
     const query = supabase.from('messages').select('*').order('created_at', { ascending: true }).limit(100);
-    
-    if (chatId) {
-      query.eq('chat_id', chatId);
-    } else if (group) {
-      query.eq('group_id', group.id);
-    }
+    if (chatId) query.eq('chat_id', chatId);
+    else if (group) query.eq('group_id', group.id);
     
     const { data, error } = await query;
-    if (error) {
-      console.error("Ошибка загрузки сообщений:", error);
-    } else if (data) {
+    if (!error && data) {
       const visibleMsgs = data.filter(m => !m.deleted_for?.includes(user?.id));
       setMessages(visibleMsgs);
     }
@@ -48,7 +57,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
   useEffect(() => {
     loadMessages();
-    
+    markAsRead(); // Помечаем чат как прочитанный при входе
+
     const channel = supabase.channel(`chat_updates_${chatId || group?.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
         const isCurrentChat = chatId && payload.new.chat_id === chatId;
@@ -57,6 +67,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         if (isCurrentChat || isCurrentGroup) {
           if (payload.eventType === 'INSERT') {
             setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
+            markAsRead(); // Если мы в чате, сразу читаем новые
           }
           if (payload.eventType === 'UPDATE') {
             if (payload.new.is_deleted) {
@@ -67,9 +78,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
           }
         }
       }).subscribe();
-      
     return () => { supabase.removeChannel(channel); };
-  }, [loadMessages, chatId, group]);
+  }, [loadMessages, chatId, group, markAsRead]);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
@@ -79,8 +89,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     setInput('');
     
     if (isEditing && selectedMsg) {
-      const { error } = await supabase.from('messages').update({ content: text }).eq('id', selectedMsg.id);
-      if (error) alert('Ошибка изменения: ' + error.message);
+      await supabase.from('messages').update({ content: text }).eq('id', selectedMsg.id);
       setIsEditing(false); setSelectedMsg(null); return;
     }
 
@@ -88,54 +97,34 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     setMessages(prev => [...prev, { id: tempId, sender_id: user.id, content: text, created_at: new Date().toISOString() }]);
     
     const { data, error } = await supabase.from('messages').insert({ 
-      sender_id: user.id, 
-      content: text, 
-      chat_id: group ? null : chatId, 
-      group_id: group ? group.id : null 
+      sender_id: user.id, content: text, chat_id: group ? null : chatId, group_id: group ? group.id : null 
     }).select().single();
 
     if (error) {
-      alert('Ошибка отправки: ' + error.message);
+      alert('Ошибка: ' + error.message);
       setMessages(prev => prev.filter(m => m.id !== tempId)); 
     } else if (data) {
       setMessages(prev => prev.map(m => m.id === tempId ? data : m));
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'image' | 'audio') => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'image' | 'audio' | 'video') => {
     const file = e.target.files?.[0];
     if (!file || !user || !canPost) return;
     e.target.value = ''; 
     
+    // Проверка на видео
+    const isVideo = file.type.startsWith('video');
+    const actualType = isVideo ? 'video' : type;
+
     const fileName = `chat_media/${Date.now()}.${file.name.split('.').pop()}`;
     const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
-    if (uploadError) { alert('Ошибка загрузки файла: ' + uploadError.message); return; }
+    if (uploadError) { alert('Ошибка: ' + uploadError.message); return; }
     const { data } = supabase.storage.from('media').getPublicUrl(fileName);
     
-    const { error: dbError } = await supabase.from('messages').insert({ 
-      sender_id: user.id, 
-      content: file.name, 
-      media_url: data.publicUrl, 
-      media_type: type, 
-      chat_id: group ? null : chatId, 
-      group_id: group ? group.id : null 
+    await supabase.from('messages').insert({ 
+      sender_id: user.id, content: file.name, media_url: data.publicUrl, media_type: actualType, chat_id: group ? null : chatId, group_id: group ? group.id : null 
     });
-    
-    if (dbError) alert('Ошибка сохранения медиа: ' + dbError.message);
-  };
-
-  const deleteForMe = async () => {
-    if (!selectedMsg || !user) return;
-    setMessages(prev => prev.filter(m => m.id !== selectedMsg.id)); 
-    setSelectedMsg(null);
-    await supabase.from('messages').update({ deleted_for: [...(selectedMsg.deleted_for || []), user.id] }).eq('id', selectedMsg.id);
-  };
-
-  const deleteForEveryone = async () => {
-    if (!selectedMsg) return;
-    setMessages(prev => prev.map(m => m.id === selectedMsg.id ? { ...m, is_deleted: true, content: 'Сообщение удалено', media_url: null } : m));
-    setSelectedMsg(null);
-    await supabase.from('messages').update({ is_deleted: true, content: 'Сообщение удалено', media_url: null }).eq('id', selectedMsg.id);
   };
 
   const handleSendGift = async () => {
@@ -143,16 +132,22 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     setIsSendingGift(true);
     try {
       const { data: profile } = await supabase.from('profiles').select('leaf_balance, display_name').eq('id', user.id).single();
-      const price = giftType === 'heart' ? 8 : 30;
+      const prices = { heart: 8, mask: 30, crown: 60 };
+      const price = prices[giftType];
       
-      if ((profile?.leaf_balance || 0) < price) throw new Error(`Недостаточно листиков (нужно ${price})`);
+      if ((profile?.leaf_balance || 0) < price) throw new Error(`Нужно ${price} листиков`);
       
+      // Списываем и записываем подарок
       await supabase.from('profiles').update({ leaf_balance: profile.leaf_balance - price }).eq('id', user.id);
-      await supabase.from('gifts').insert({
-        sender_id: user.id, sender_name: profile.display_name, receiver_id: peer.id, gift_type: giftType, message: giftMessage || 'Без сообщения'
+      await supabase.from('gifts').insert({ sender_id: user.id, sender_name: profile.display_name, receiver_id: peer.id, gift_type: giftType, message: giftMessage || 'Без сообщения' });
+      
+      // ОТПРАВЛЯЕМ КАРТОЧКУ ПОДАРКА В ЧАТ
+      await supabase.from('messages').insert({ 
+        sender_id: user.id, 
+        content: `[ПОДАРОК]:${giftType}:${price}:${giftMessage || ''}`, 
+        chat_id: chatId, group_id: null 
       });
       
-      alert('Подарок отправлен!');
       setShowGiftModal(false); setGiftMessage('');
     } catch (err: any) { alert('Ошибка: ' + err.message); } 
     finally { setIsSendingGift(false); }
@@ -161,90 +156,121 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   return (
     <div className="flex flex-col h-[100dvh]" style={{ background: 'var(--app-bg)' }}>
       
+      {/* МОДАЛКА ГАЛОЧКИ */}
       <AnimatePresence>
         {showVerifiedModal && (
           <div className="fixed inset-0 z-[99999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setShowVerifiedModal(false)}>
             <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="rounded-3xl p-6 w-full max-w-xs text-center liquid-glass" onClick={e => e.stopPropagation()}>
-              <div className="flex justify-center mb-4 text-blue-500"><VerifiedIcon size={64} /></div>
+              <div className="flex justify-center mb-4"><VerifiedIcon size={64} type={peer?.badge_type || 'blogger'} /></div>
               <h3 className="font-bold text-lg mb-2 text-white">Подтвержденный аккаунт</h3>
-              <p className="text-sm mb-6 text-gray-400">Данный аккаунт подтверждён приложением Flux.</p>
+              <p className="text-sm mb-6 text-gray-400">{peer?.badge_text || 'Данный аккаунт подтверждён приложением Flux.'}</p>
               <button onClick={() => setShowVerifiedModal(false)} className="w-full py-3 rounded-xl font-bold text-white bg-blue-500">Понятно</button>
             </motion.div>
           </div>
         )}
       </AnimatePresence>
 
+      {/* ПРОСМОТР МЕДИА НА ВЕСЬ ЭКРАН */}
+      <AnimatePresence>
+        {viewingMedia && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999999] bg-black flex items-center justify-center" onClick={() => setViewingMedia(null)}>
+            <button onClick={() => setViewingMedia(null)} className="absolute top-6 right-6 p-3 bg-white/10 rounded-full text-white z-50"><XIcon size={24} /></button>
+            {mediaType === 'video' ? (
+              <video src={viewingMedia} controls autoPlay className="w-full max-h-full object-contain" onClick={e => e.stopPropagation()} />
+            ) : (
+              <img src={viewingMedia} className="w-full max-h-full object-contain" />
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div className="flex items-center justify-between px-2 py-2 border-b z-20 liquid-glass">
-        <button onClick={onBack} className="p-2 rounded-full active:scale-90 transition-transform text-white"><BackIcon size={24} /></button>
+        <button onClick={onBack} className="p-2 rounded-full active:scale-90 text-white"><BackIcon size={24} /></button>
         <div onClick={() => onViewProfile(group ? group.id : peer?.id, !!group)} className="flex flex-col items-center cursor-pointer">
           <div className="w-10 h-10 rounded-full overflow-hidden mb-1 bg-gray-700 flex items-center justify-center text-white font-bold">
             {(group ? group.avatar_url : peer?.avatar_url) ? <img src={group ? group.avatar_url : peer.avatar_url} className="w-full h-full object-cover" /> : (group ? group.name[0] : peer?.display_name?.[0] || 'U')}
           </div>
           <div className="flex items-center gap-1">
             <p className="font-semibold text-[15px] leading-tight text-white">{group ? group.name : peer?.display_name}</p>
-            {peer?.is_verified && (
+            {peer?.badge_type && peer.badge_type !== 'none' && (
               <button onClick={(e) => { e.stopPropagation(); setShowVerifiedModal(true); }}>
-                <VerifiedIcon size={16} className="text-blue-500" />
+                <VerifiedIcon size={18} type={peer.badge_type} />
               </button>
             )}
           </div>
           {isChannel && <p className="text-[10px] text-gray-400">Канал</p>}
         </div>
-        
         {!group && peer?.id !== user?.id ? (
-          <button onClick={() => onCall(peer)} className="p-2 rounded-full active:scale-90 transition-transform text-blue-500"><PhoneIcon size={22} /></button>
-        ) : (
-          <div className="w-10" /> 
-        )}
+          <button onClick={() => onCall(peer)} className="p-2 rounded-full active:scale-90 text-blue-500"><PhoneIcon size={22} /></button>
+        ) : <div className="w-10" />}
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 relative">
         <div className="chat-cobweb-overlay"><div className="cobweb-full"></div></div>
         <div className="flex flex-col gap-2 relative z-10">
           <AnimatePresence initial={false}>
-            {messages.map(msg => (
-              <motion.div key={msg.id} initial={{ opacity: 0, y: 20, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} className={`flex ${msg.sender_id === user?.id ? 'justify-end' : 'justify-start'}`}>
-                <div onClick={() => !msg.is_deleted && setSelectedMsg(msg)} className={`max-w-[80%] rounded-2xl px-4 py-2 shadow-sm ${msg.is_deleted ? 'italic opacity-50' : ''}`} style={{ background: msg.sender_id === user?.id ? 'var(--app-accent)' : 'var(--app-surface)', color: msg.sender_id === user?.id ? '#fff' : 'var(--app-text)' }}>
-                  {msg.media_type === 'image' && msg.media_url && <img src={msg.media_url} className="rounded-xl max-w-full max-h-60 mb-2 object-cover" />}
-                  {msg.media_type === 'audio' && msg.media_url && <audio controls src={msg.media_url} className="mb-2 w-48" />}
-                  <p className="break-words text-[15px]">{msg.content}</p>
-                </div>
-              </motion.div>
-            ))}
+            {messages.map(msg => {
+              // Проверяем, является ли сообщение подарком
+              const isGift = msg.content?.startsWith('[ПОДАРОК]:');
+              let giftData = null;
+              if (isGift) {
+                const parts = msg.content.split(':');
+                giftData = { type: parts[1], price: parts[2], text: parts[3] };
+              }
+
+              return (
+                <motion.div key={msg.id} initial={{ opacity: 0, y: 20, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} className={`flex ${msg.sender_id === user?.id ? 'justify-end' : 'justify-start'}`}>
+                  {isGift ? (
+                    // КРАСИВАЯ ПЛАШКА ПОДАРКА
+                    <div className="max-w-[80%] rounded-3xl p-4 shadow-lg border border-yellow-500/30 flex flex-col items-center bg-gradient-to-br from-yellow-900/40 to-black/40">
+                      <GiftAnimation type={giftData?.type as any} size={80} />
+                      <p className="text-white font-bold mt-2 text-center text-sm">Вам отправили подарок!</p>
+                      <p className="text-yellow-500 font-bold text-xs">{giftData?.price} листиков</p>
+                      {giftData?.text && <p className="text-gray-300 text-xs mt-1 italic text-center">"{giftData.text}"</p>}
+                    </div>
+                  ) : (
+                    <div onClick={() => !msg.is_deleted && setSelectedMsg(msg)} className={`max-w-[80%] rounded-2xl px-4 py-2 shadow-sm ${msg.is_deleted ? 'italic opacity-50' : ''}`} style={{ background: msg.sender_id === user?.id ? 'var(--app-accent)' : 'var(--app-surface)', color: msg.sender_id === user?.id ? '#fff' : 'var(--app-text)' }}>
+                      {msg.media_type === 'image' && msg.media_url && (
+                        <img src={msg.media_url} className="rounded-xl max-w-full max-h-60 mb-2 object-cover cursor-pointer" onClick={() => { setViewingMedia(msg.media_url); setMediaType('image'); }} />
+                      )}
+                      {msg.media_type === 'video' && msg.media_url && (
+                        <div className="relative mb-2 cursor-pointer" onClick={() => { setViewingMedia(msg.media_url); setMediaType('video'); }}>
+                          <video src={msg.media_url} className="rounded-xl max-w-full max-h-60 object-cover" />
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/30 rounded-xl">
+                            <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm">▶</div>
+                          </div>
+                        </div>
+                      )}
+                      {msg.media_type === 'audio' && msg.media_url && <audio controls src={msg.media_url} className="mb-2 w-48" />}
+                      {!isGift && <p className="break-words text-[15px]">{msg.content}</p>}
+                    </div>
+                  )}
+                </motion.div>
+              );
+            })}
           </AnimatePresence>
           <div ref={messagesEndRef} />
         </div>
       </div>
 
-      <AnimatePresence>
-        {selectedMsg && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
-            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="rounded-3xl p-2 w-full max-w-xs liquid-glass overflow-hidden" onClick={e => e.stopPropagation()}>
-              {selectedMsg.sender_id === user?.id && !selectedMsg.is_deleted && (
-                <button onClick={() => { setIsEditing(true); setInput(selectedMsg.content); setSelectedMsg(null); }} className="w-full flex items-center gap-3 p-4 text-white hover:bg-white/10 rounded-2xl"><EditIcon size={20} /> Изменить</button>
-              )}
-              <button onClick={deleteForMe} className="w-full flex items-center gap-3 p-4 text-red-500 hover:bg-white/10 rounded-2xl"><TrashIcon size={20} /> Удалить у себя</button>
-              {selectedMsg.sender_id === user?.id && !selectedMsg.is_deleted && (
-                <button onClick={deleteForEveryone} className="w-full flex items-center gap-3 p-4 text-red-600 hover:bg-white/10 rounded-2xl"><TrashIcon size={20} /> Удалить у всех</button>
-              )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
+      {/* МОДАЛКА ПОДАРКА (С КОРОНОЙ) */}
       <AnimatePresence>
         {showGiftModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
             <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="rounded-3xl p-6 w-full max-w-sm liquid-glass text-center" onClick={e => e.stopPropagation()}>
               <h2 className="text-xl font-bold mb-4 text-white">Выбрать подарок</h2>
-              <div className="flex justify-center gap-4 mb-6">
+              <div className="flex justify-center gap-2 mb-6">
                 <div onClick={() => setGiftType('heart')} className={`p-2 rounded-2xl cursor-pointer border-2 ${giftType === 'heart' ? 'border-green-500 bg-green-500/10' : 'border-transparent'}`}>
-                  <GiftAnimation type="heart" size={80} />
-                  <p className="text-sm font-bold mt-2 text-white">Сердце (8 🍃)</p>
+                  <GiftAnimation type="heart" size={70} />
+                  <p className="text-xs font-bold mt-2 text-white">Сердце (8 🍃)</p>
                 </div>
                 <div onClick={() => setGiftType('mask')} className={`p-2 rounded-2xl cursor-pointer border-2 ${giftType === 'mask' ? 'border-green-500 bg-green-500/10' : 'border-transparent'}`}>
-                  <GiftAnimation type="mask" size={80} />
-                  <p className="text-sm font-bold mt-2 text-white">Маска (30 🍃)</p>
+                  <GiftAnimation type="mask" size={70} />
+                  <p className="text-xs font-bold mt-2 text-white">Маска (30 🍃)</p>
+                </div>
+                <div onClick={() => setGiftType('crown')} className={`p-2 rounded-2xl cursor-pointer border-2 ${giftType === 'crown' ? 'border-green-500 bg-green-500/10' : 'border-transparent'}`}>
+                  <GiftAnimation type="crown" size={70} />
+                  <p className="text-xs font-bold mt-2 text-white">Корона (60 🍃)</p>
                 </div>
               </div>
               <input type="text" value={giftMessage} onChange={e => setGiftMessage(e.target.value)} placeholder="Текст к подарку..." className="w-full p-3 rounded-xl outline-none liquid-glass mb-4 text-sm text-white" />
@@ -254,11 +280,12 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
+      {/* ПАНЕЛЬ ВВОДА */}
       <div className="p-2 pb-safe liquid-glass">
         {canPost ? (
           <div className="flex items-center gap-1">
             <button onClick={() => imageInputRef.current?.click()} className="p-2 text-white/70"><ImageIcon size={22} /></button>
-            <input type="file" ref={imageInputRef} hidden accept="image/*" onChange={(e) => handleFileUpload(e, 'image')} />
+            <input type="file" ref={imageInputRef} hidden accept="image/*,video/*" onChange={(e) => handleFileUpload(e, 'image')} />
             <button onClick={() => musicInputRef.current?.click()} className="p-2 text-white/70"><MusicIcon size={22} /></button>
             <input type="file" ref={musicInputRef} hidden accept="audio/*" onChange={(e) => handleFileUpload(e, 'audio')} />
             
@@ -266,14 +293,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
               <button onClick={() => setShowGiftModal(true)} className="p-2 text-white/70"><GiftIcon size={22} /></button>
             )}
 
-            <input 
-              type="text" 
-              value={input} 
-              onChange={e => setInput(e.target.value)} 
-              placeholder="Написать сообщение..." 
-              className="flex-1 min-w-0 px-3 py-2.5 rounded-2xl outline-none bg-black/20 text-white" 
-              onKeyDown={(e) => e.key === 'Enter' && handleSend()} 
-            />
+            <input type="text" value={input} onChange={e => setInput(e.target.value)} placeholder="Написать сообщение..." className="flex-1 min-w-0 px-3 py-2.5 rounded-2xl outline-none bg-black/20 text-white" onKeyDown={(e) => e.key === 'Enter' && handleSend()} />
             <button onClick={handleSend} className="p-2.5 rounded-full text-white bg-blue-500 flex-shrink-0"><SendIcon size={20} /></button>
           </div>
         ) : (
@@ -284,4 +304,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-      }
+              }
