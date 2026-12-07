@@ -35,20 +35,23 @@ export function useCall() {
       }
     });
 
+    channel.on('broadcast', { event: 'call_ended' }, () => { endCallLocal(); });
+
     channel.subscribe();
     channelRef.current = channel;
     return () => { supabase.removeChannel(channel); };
   }, [user]);
 
   const startCall = useCallback(async (peer: any) => {
+    if (!user) return; // <-- ИСПРАВЛЕНИЕ ОШИБКИ
     setCallState('calling'); setRemotePeer(peer);
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     setLocalStream(stream);
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
     pcRef.current = pc;
     
     stream.getTracks().forEach(track => pc.addTrack(track, stream));
-    pc.ontrack = (event) => { const audio = new Audio(); audio.srcObject = event.streams[0]; audio.play(); }; // Воспроизведение звука собеседника
+    pc.ontrack = (event) => { const audio = new Audio(); audio.srcObject = event.streams[0]; audio.play().catch(e => console.log('Audio error:', e)); };
 
     pc.onicecandidate = (event) => {
       if (event.candidate) {
@@ -69,11 +72,11 @@ export function useCall() {
     setCallState('active');
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     setLocalStream(stream);
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
     pcRef.current = pc;
     
     stream.getTracks().forEach(track => pc.addTrack(track, stream));
-    pc.ontrack = (event) => { const audio = new Audio(); audio.srcObject = event.streams[0]; audio.play(); };
+    pc.ontrack = (event) => { const audio = new Audio(); audio.srcObject = event.streams[0]; audio.play().catch(e => console.log('Audio error:', e)); };
 
     pc.onicecandidate = (event) => {
       if (event.candidate) {
@@ -90,8 +93,24 @@ export function useCall() {
     callerChannel.subscribe(s => s === 'SUBSCRIBED' && callerChannel.send({ type: 'broadcast', event: 'call_accepted', payload: { sdp: answer } }));
   }, [remotePeer]);
 
-  const toggleMute = useCallback(() => { localStream?.getAudioTracks().forEach(t => t.enabled = !t.enabled); setIsMuted(!isMuted); }, [localStream, isMuted]);
-  const endCall = useCallback(() => { pcRef.current?.close(); localStream?.getTracks().forEach(t => t.stop()); setCallState('idle'); setLocalStream(null); setRemotePeer(null); setIsMuted(false); }, [localStream]);
+  const endCallLocal = () => {
+    pcRef.current?.close();
+    localStream?.getTracks().forEach(t => t.stop());
+    setCallState('idle'); setLocalStream(null); setRemotePeer(null); setIsMuted(false);
+  };
+
+  const endCall = useCallback(() => {
+    if (remotePeer) {
+      const peerChannel = supabase.channel(`calls:${remotePeer.id}`);
+      peerChannel.subscribe(s => s === 'SUBSCRIBED' && peerChannel.send({ type: 'broadcast', event: 'call_ended' }));
+    }
+    endCallLocal();
+  }, [remotePeer, localStream]);
+
+  const toggleMute = useCallback(() => {
+    localStream?.getAudioTracks().forEach(track => { track.enabled = !track.enabled; });
+    setIsMuted(!isMuted);
+  }, [localStream, isMuted]);
 
   return { callState, remotePeer, isMuted, startCall, acceptCall, endCall, toggleMute };
 }
