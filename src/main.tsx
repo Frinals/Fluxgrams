@@ -1,40 +1,30 @@
-name: Deploy to GitHub Pages
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App.tsx';
+import './index.css';
 
-on:
-  push:
-    branches: [ "main", "dev" ]
-  workflow_dispatch:
+// РЕГИСТРАЦИЯ SERVICE WORKER ДЛЯ УВЕДОМЛЕНИЙ НА ТЕЛЕФОН
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    // Путь /Fluxgram/sw.js нужен, так как сайт лежит в папке /Fluxgram/
+    navigator.serviceWorker.register('/Fluxgram/sw.js')
+      .then(reg => {
+        console.log('SW успешно зарегистрирован:', reg.scope);
+      })
+      .catch(err => {
+        console.error('Ошибка регистрации SW:', err);
+      });
+  });
+}
 
-permissions:
-  contents: write
+const rootElement = document.getElementById('root');
 
-jobs:
-  build-and-deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: 'npm'
-
-      # ВАЖНО: Заменили npm ci на npm install
-      - name: Install dependencies
-        run: npm install
-
-      - name: Build
-        run: npm run build
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-
-      - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v3
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./dist
-          force_orphan: true
-          destination_dir: ${{ github.ref == 'refs/heads/dev' && 'dev' || '' }}
+if (rootElement) {
+  createRoot(rootElement).render(
+    <StrictMode>
+      <App />
+    </StrictMode>
+  );
+} else {
+  console.error("Критическая ошибка: элемент #root не найден!");
+}
