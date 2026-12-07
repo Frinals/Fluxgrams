@@ -5,9 +5,9 @@ import { useAuth } from '@/contexts/AuthContext';
 // Твой Публичный ключ (VAPID)
 const VAPID_PUBLIC_KEY = 'BN2l4AA89N9zNX6zrsx7zFKANDwbTVQkktiZJ4IOquUh-4oDidEgD2LrpIAN_HvuuOkyNza8i76lyEnBtRZrvno';
 
-// Функция для конвертации ключа
+// Функция для конвертации ключа в нужный формат
 function urlBase64ToUint8Array(base64String: string) {
-  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
   const rawData = window.atob(base64);
   const outputArray = new Uint8Array(rawData.length);
@@ -36,37 +36,37 @@ export function useNotifications() {
       }
 
       if (Notification.permission !== 'granted') {
-        console.log('Пользователь запретил уведомления');
+        console.log('Пользователь отклонил запрос на уведомления');
         return;
       }
 
       try {
-        // 3. Регистрируем Service Worker (он должен лежать в папке public)
-        const registration = await navigator.serviceWorker.register('/Fluxgram/sw.js');
-        await navigator.serviceWorker.ready;
+        // 3. Ждем, пока Service Worker зарегистрируется
+        const registration = await navigator.serviceWorker.ready;
 
-        // 4. Подписываемся на Push
+        // 4. Подписываемся на Push-уведомления
         const subscription = await registration.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
         });
 
-        // 5. Сохраняем подписку в базу Supabase
+        // 5. Сохраняем подписку в базу данных Supabase
         const { error } = await supabase.from('push_subscriptions').upsert({
           user_id: user.id,
           subscription: subscription.toJSON()
         }, { onConflict: 'user_id' });
 
         if (error) {
-          console.error('Ошибка сохранения подписки:', error);
+          console.error('Ошибка сохранения подписки в БД:', error);
         } else {
-          console.log('Push подписка успешно сохранена!');
+          console.log('Подписка на Push успешно сохранена!');
         }
       } catch (err) {
-        console.error('Ошибка подписки на Push:', err);
+        console.error('Ошибка при подписке на Push:', err);
       }
     };
 
+    // Вызываем функцию
     setupPush();
   }, [user]);
 }
