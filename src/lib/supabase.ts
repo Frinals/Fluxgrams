@@ -35,3 +35,14 @@ export interface Profile {
   is_flc_public?: boolean;
   notifications_enabled?: boolean;
 }
+
+export interface Call {
+  id: string;
+  chat_id: string;
+  caller_id: string;
+  receiver_id: string;
+  status: 'pending' | 'accepted' | 'declined' | 'ended' | 'missed';
+  call_type: 'audio' | 'video';
+  created_at: string;
+  ended_at: string | null;
+}
