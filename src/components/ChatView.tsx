@@ -5,49 +5,57 @@ import { useAuth } from '@/contexts/AuthContext';
 import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon } from '@/components/Icons';
 import GiftAnimation from './GiftAnimation';
 
-// --- КОМПОНЕНТ ГАЛЕРЕИ (ТЕПЕРЬ ВНУТРИ ЧАТА) ---
-function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (file: File, caption: string, type: 'image' | 'video') => void }) {
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+// --- ВСТРОЕННАЯ ГАЛЕРЕЯ (С МУЛЬТИВЫБОРОМ) ---
+function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files: File[], caption: string) => void }) {
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<string[]>([]);
   const [caption, setCaption] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setSelectedFile(file);
-      setPreviewUrl(URL.createObjectURL(file));
+    const files = Array.from(e.target.files || []);
+    if (files.length > 0) {
+      setSelectedFiles(files);
+      const urls = files.map(file => URL.createObjectURL(file));
+      setPreviews(urls);
     }
+    // Сбрасываем инпут, чтобы можно было выбрать те же файлы снова
+    e.target.value = '';
   };
 
   const handleSend = () => {
-    if (selectedFile) {
-      const type = selectedFile.type.startsWith('video') ? 'video' : 'image';
-      onSend(selectedFile, caption, type);
+    if (selectedFiles.length > 0) {
+      onSend(selectedFiles, caption);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[999999] bg-black/90 flex flex-col p-4 backdrop-blur-md">
+    <div className="fixed inset-0 z-[999999] bg-black/95 flex flex-col p-4 backdrop-blur-md">
       <div className="flex justify-between items-center mb-4">
-        <h2 className="text-white font-bold text-xl">{selectedFile ? 'Добавить подпись' : 'Выбрать фото или видео'}</h2>
+        <h2 className="text-white font-bold text-xl">{selectedFiles.length > 0 ? 'Отправить медиа' : 'Выбрать фото/видео'}</h2>
         <button onClick={onClose} className="p-2 bg-white/10 rounded-full text-white"><XIcon size={24} /></button>
       </div>
 
       <div className="flex-1 flex flex-col items-center justify-center relative rounded-2xl overflow-hidden bg-[#111]">
-        {previewUrl ? (
-          <div className="w-full h-full flex flex-col items-center justify-center relative">
-            {selectedFile?.type.startsWith('video') ? (
-              <video src={previewUrl} controls className="max-w-full max-h-[60vh] object-contain" />
-            ) : (
-              <img src={previewUrl} className="max-w-full max-h-[60vh] object-contain" />
-            )}
-            <button 
-              onClick={() => { setSelectedFile(null); setPreviewUrl(null); }}
-              className="absolute top-4 right-4 bg-black/60 text-white px-4 py-2 rounded-full text-sm"
-            >
-              Изменить
-            </button>
+        {previews.length > 0 ? (
+          <div className="w-full h-full overflow-y-auto grid grid-cols-3 gap-2 p-2">
+            {previews.map((url, idx) => (
+              <div key={idx} className="relative aspect-square rounded-xl overflow-hidden bg-black shadow-lg">
+                {selectedFiles[idx].type.startsWith('video') ? (
+                  <div className="relative w-full h-full">
+                    <video src={url} className="w-full h-full object-cover" />
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                      <div className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm text-white text-xs">▶</div>
+                    </div>
+                  </div>
+                ) : (
+                  <img src={url} className="w-full h-full object-cover" />
+                )}
+                <div className="absolute top-1 right-1 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded-full">
+                  {selectedFiles[idx].type.startsWith('video') ? 'Видео' : 'Фото'}
+                </div>
+              </div>
+            ))}
           </div>
         ) : (
           <div 
@@ -58,12 +66,12 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (file: 
                <ImageIcon size={40} className="text-white" />
             </div>
             <p className="text-white/70 font-medium">Нажмите, чтобы открыть галерею</p>
-            <p className="text-white/40 text-sm mt-1">Фото или видео</p>
+            <p className="text-white/40 text-sm mt-1">Можно выбрать сразу несколько файлов</p>
           </div>
         )}
       </div>
 
-      {selectedFile && (
+      {selectedFiles.length > 0 && (
         <motion.div initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="mt-4 bg-[#1a1a1a] rounded-2xl p-2 flex items-center gap-2">
           <input 
             type="text" 
@@ -78,7 +86,8 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (file: 
         </motion.div>
       )}
 
-      <input type="file" ref={fileInputRef} hidden accept="image/*,video/*" onChange={handleFileChange} />
+      {/* ВОТ ЗДЕСЬ МУЛЬТИВЫБОР (multiple) */}
+      <input type="file" ref={fileInputRef} hidden accept="image/*,video/*" multiple onChange={handleFileChange} />
     </div>
   );
 }
@@ -98,6 +107,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const [isSendingGift, setIsSendingGift] = useState(false);
   const [showVerifiedModal, setShowVerifiedModal] = useState(false);
   
+  // Для просмотра медиа и галереи
   const [viewingMedia, setViewingMedia] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<'image' | 'video' | null>(null);
   const [showMediaPicker, setShowMediaPicker] = useState(false);
@@ -187,24 +197,33 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }
   };
 
-  const handleMediaSend = async (file: File, caption: string, type: 'image' | 'video') => {
+  // --- ОТПРАВКА МЕДИА ИЗ ГАЛЕРЕИ ---
+  const handleMediaSend = async (files: File[], caption: string) => {
     if (!user || !canPost) return;
     setShowMediaPicker(false);
     
-    const fileName = `chat_media/${Date.now()}.${file.name.split('.').pop()}`;
-    const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
-    if (uploadError) { alert('Ошибка загрузки: ' + uploadError.message); return; }
-    
-    const { data } = supabase.storage.from('media').getPublicUrl(fileName);
-    
-    await supabase.from('messages').insert({ 
-      sender_id: user.id, 
-      content: caption.trim() || file.name, 
-      media_url: data.publicUrl, 
-      media_type: type, 
-      chat_id: group ? null : chatId, 
-      group_id: group ? group.id : null 
-    });
+    // Проходимся циклом по всем выбранным файлам
+    for (const file of files) {
+      const type = file.type.startsWith('video') ? 'video' : 'image';
+      const fileName = `chat_media/${Date.now()}_${Math.random()}.${file.name.split('.').pop()}`;
+      
+      const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
+      if (uploadError) { 
+        alert('Ошибка загрузки: ' + uploadError.message); 
+        continue; 
+      }
+      
+      const { data } = supabase.storage.from('media').getPublicUrl(fileName);
+      
+      await supabase.from('messages').insert({ 
+        sender_id: user.id, 
+        content: caption.trim() || file.name, 
+        media_url: data.publicUrl, 
+        media_type: type, 
+        chat_id: group ? null : chatId, 
+        group_id: group ? group.id : null 
+      });
+    }
   };
 
   const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -261,10 +280,12 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   return (
     <div className="flex flex-col h-[100dvh]" style={{ background: 'var(--app-bg)' }}>
       
+      {/* ВСТРОЕННАЯ ГАЛЕРЕЯ */}
       <AnimatePresence>
         {showMediaPicker && <MediaPicker onClose={() => setShowMediaPicker(false)} onSend={handleMediaSend} />}
       </AnimatePresence>
 
+      {/* ПРОСМОТР МЕДИА НА ВЕСЬ ЭКРАН */}
       <AnimatePresence>
         {viewingMedia && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999999] bg-black flex items-center justify-center backdrop-blur-lg" onClick={() => setViewingMedia(null)}>
@@ -280,6 +301,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
+      {/* МОДАЛКА ГАЛОЧКИ */}
       <AnimatePresence>
         {showVerifiedModal && (
           <div className="fixed inset-0 z-[99999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setShowVerifiedModal(false)}>
@@ -360,22 +382,34 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         </div>
       </div>
 
+      {/* МЕНЮ ДЕЙСТВИЙ С СООБЩЕНИЕМ */}
       <AnimatePresence>
         {selectedMsg && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
             <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="rounded-3xl p-2 w-full max-w-xs liquid-glass overflow-hidden" onClick={e => e.stopPropagation()}>
+              
               {selectedMsg.sender_id === user?.id && !selectedMsg.is_deleted && (
-                <button onClick={() => { setIsEditing(true); setInput(selectedMsg.content); setSelectedMsg(null); }} className="w-full flex items-center gap-3 p-4 text-white hover:bg-white/10 rounded-2xl"><EditIcon size={20} /> Изменить</button>
+                <button onClick={() => { setIsEditing(true); setInput(selectedMsg.content); setSelectedMsg(null); }} className="w-full flex items-center gap-3 p-4 text-white hover:bg-white/10 rounded-2xl">
+                  <EditIcon size={20} /> Изменить
+                </button>
               )}
-              <button onClick={deleteForMe} className="w-full flex items-center gap-3 p-4 text-red-500 hover:bg-white/10 rounded-2xl"><TrashIcon size={20} /> Удалить у себя</button>
+              
+              <button onClick={deleteForMe} className="w-full flex items-center gap-3 p-4 text-red-500 hover:bg-white/10 rounded-2xl">
+                <TrashIcon size={20} /> Удалить у себя
+              </button>
+              
               {selectedMsg.sender_id === user?.id && !selectedMsg.is_deleted && (
-                <button onClick={deleteForEveryone} className="w-full flex items-center gap-3 p-4 text-red-600 hover:bg-white/10 rounded-2xl"><TrashIcon size={20} /> Удалить у всех</button>
+                <button onClick={deleteForEveryone} className="w-full flex items-center gap-3 p-4 text-red-600 hover:bg-white/10 rounded-2xl">
+                  <TrashIcon size={20} /> Удалить у всех
+                </button>
               )}
+              
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
+      {/* МОДАЛКА ПОДАРКА */}
       <AnimatePresence>
         {showGiftModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
@@ -402,6 +436,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
+      {/* ПАНЕЛЬ ВВОДА */}
       <div className="p-2 pb-safe liquid-glass">
         {canPost ? (
           <div className="flex items-center gap-1">
@@ -425,4 +460,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-                    }
+  }
