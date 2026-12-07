@@ -13,6 +13,7 @@ export default function SearchView({ onOpenChat, onViewProfile, onOpenGroup }: a
     if (query.trim().length < 2) { setResults({ users: [], groups: [] }); return; }
     
     const search = async () => {
+      if (!user) return; // <-- ИСПРАВЛЕНИЕ ОШИБКИ
       setLoading(true);
       const { data: users } = await supabase.from('profiles').select('*').or(`username.ilike.%${query}%,display_name.ilike.%${query}%`).neq('id', user?.id).limit(10);
       const { data: groups } = await supabase.from('groups').select('*').or(`username.ilike.%${query}%,name.ilike.%${query}%`).limit(10);
@@ -23,6 +24,7 @@ export default function SearchView({ onOpenChat, onViewProfile, onOpenGroup }: a
   }, [query, user]);
 
   const handleStartChat = async (peer: any) => {
+    if (!user) return; // <-- ИСПРАВЛЕНИЕ ОШИБКИ
     const { data: existingChat } = await supabase.from('chats').select('*').or(`and(user1_id.eq.${user.id},user2_id.eq.${peer.id}),and(user1_id.eq.${peer.id},user2_id.eq.${user.id})`).maybeSingle();
     if (existingChat) {
       await supabase.from('chats').update({ deleted_for: (existingChat.deleted_for || []).filter((id: string) => id !== user.id) }).eq('id', existingChat.id);
@@ -72,7 +74,7 @@ export default function SearchView({ onOpenChat, onViewProfile, onOpenGroup }: a
                 <div className="flex-1">
                   <div className="flex items-center gap-1">
                     <p className="font-semibold text-[16px] text-white">{p.display_name || 'User'}</p>
-                    {p.is_verified && <VerifiedIcon size={16} color="#3b82f6" />}
+                    {p.badge_type && p.badge_type !== 'none' && <VerifiedIcon size={16} type={p.badge_type} />}
                   </div>
                   <p className="text-sm text-gray-400">@{p.username || 'user'}</p>
                 </div>
