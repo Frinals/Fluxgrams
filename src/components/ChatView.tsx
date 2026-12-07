@@ -5,12 +5,44 @@ import { useAuth } from '@/contexts/AuthContext';
 import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon } from '@/components/Icons';
 import GiftAnimation from './GiftAnimation';
 
-// --- ВСТРОЕННАЯ ГАЛЕРЕЯ (С МУЛЬТИВЫБОРОМ) ---
+// --- ВСТРОЕННАЯ ГАЛЕРЕЯ ---
 function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files: File[], caption: string) => void }) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [caption, setCaption] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Логика открытия галереи
+  const openGallery = async () => {
+    // Проверяем, запущено ли приложение нативно (как APK)
+    const isNative = (window as any).Capacitor?.isNativePlatform?.();
+    
+    if (isNative) {
+      try {
+        // Если это APK, используем нативную камеру/галерею
+        const { Camera, CameraResultType, CameraSource } = await import('@capacitor/camera');
+        const image = await Camera.getPhoto({
+          quality: 90,
+          allowEditing: false,
+          resultType: CameraResultType.Uri,
+          source: CameraSource.Photos // Открывает именно Галерею
+        });
+        
+        if (image.webPath) {
+          const response = await fetch(image.webPath);
+          const blob = await response.blob();
+          const file = new File([blob], `photo_${Date.now()}.jpg`, { type: "image/jpeg" });
+          setSelectedFiles([file]);
+          setPreviews([image.webPath]);
+        }
+      } catch (e) {
+        console.log('Пользователь закрыл галерею');
+      }
+    } else {
+      // Если это обычный сайт (браузер), открываем скрытый инпут
+      fileInputRef.current?.click();
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -19,7 +51,6 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
       const urls = files.map(file => URL.createObjectURL(file));
       setPreviews(urls);
     }
-    // Сбрасываем инпут, чтобы можно было выбрать те же файлы снова
     e.target.value = '';
   };
 
@@ -59,7 +90,7 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
           </div>
         ) : (
           <div 
-            onClick={() => fileInputRef.current?.click()}
+            onClick={openGallery}
             className="w-full h-full border-2 border-dashed border-white/20 rounded-3xl flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 transition-colors"
           >
             <div className="w-20 h-20 bg-white/10 rounded-full flex items-center justify-center mb-4">
@@ -86,7 +117,6 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
         </motion.div>
       )}
 
-      {/* ВОТ ЗДЕСЬ МУЛЬТИВЫБОР (multiple) */}
       <input type="file" ref={fileInputRef} hidden accept="image/*,video/*" multiple onChange={handleFileChange} />
     </div>
   );
@@ -107,7 +137,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const [isSendingGift, setIsSendingGift] = useState(false);
   const [showVerifiedModal, setShowVerifiedModal] = useState(false);
   
-  // Для просмотра медиа и галереи
   const [viewingMedia, setViewingMedia] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<'image' | 'video' | null>(null);
   const [showMediaPicker, setShowMediaPicker] = useState(false);
@@ -197,15 +226,13 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }
   };
 
-  // --- ОТПРАВКА МЕДИА ИЗ ГАЛЕРЕИ ---
   const handleMediaSend = async (files: File[], caption: string) => {
     if (!user || !canPost) return;
     setShowMediaPicker(false);
     
-    // Проходимся циклом по всем выбранным файлам
     for (const file of files) {
       const type = file.type.startsWith('video') ? 'video' : 'image';
-      const fileName = `chat_media/${Date.now()}_${Math.random()}.${file.name.split('.').pop()}`;
+      const fileName = `chat_media/${Date.now()}_${Math.random()}.${file.name.split('.').pop() || 'jpg'}`;
       
       const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
       if (uploadError) { 
@@ -280,12 +307,10 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   return (
     <div className="flex flex-col h-[100dvh]" style={{ background: 'var(--app-bg)' }}>
       
-      {/* ВСТРОЕННАЯ ГАЛЕРЕЯ */}
       <AnimatePresence>
         {showMediaPicker && <MediaPicker onClose={() => setShowMediaPicker(false)} onSend={handleMediaSend} />}
       </AnimatePresence>
 
-      {/* ПРОСМОТР МЕДИА НА ВЕСЬ ЭКРАН */}
       <AnimatePresence>
         {viewingMedia && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999999] bg-black flex items-center justify-center backdrop-blur-lg" onClick={() => setViewingMedia(null)}>
@@ -301,7 +326,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* МОДАЛКА ГАЛОЧКИ */}
       <AnimatePresence>
         {showVerifiedModal && (
           <div className="fixed inset-0 z-[99999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setShowVerifiedModal(false)}>
@@ -382,7 +406,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         </div>
       </div>
 
-      {/* МЕНЮ ДЕЙСТВИЙ С СООБЩЕНИЕМ */}
       <AnimatePresence>
         {selectedMsg && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
@@ -409,7 +432,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* МОДАЛКА ПОДАРКА */}
       <AnimatePresence>
         {showGiftModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
@@ -436,7 +458,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* ПАНЕЛЬ ВВОДА */}
       <div className="p-2 pb-safe liquid-glass">
         {canPost ? (
           <div className="flex items-center gap-1">
@@ -460,4 +481,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-  }
+                  }
