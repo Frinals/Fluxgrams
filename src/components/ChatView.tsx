@@ -369,3 +369,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     </div>
   );
 }
+ 
