@@ -22,20 +22,16 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
 
   const longPressTimer = useRef<any>(null);
 
-  // --- ЗАГРУЗКА БЕЗ ЛАГОВ ---
+  // Загрузка данных без лагов
   const loadData = useCallback(async () => {
     if (!user) return;
-    
-    // Таймер на случай плохого интернета
     const timer = setTimeout(() => setLoading(false), 4000);
 
     try {
-      // 1. Личные чаты (без тяжелого подсчета непрочитанных)
+      // 1. Личные чаты
       const { data: myChats } = await supabase.from('chats').select('*').or(`user1_id.eq.${user.id},user2_id.eq.${user.id}`);
-      
       if (myChats) {
         const visibleChats = myChats.filter(c => !c.deleted_for?.includes(user.id));
-        
         if (visibleChats.length > 0) {
           const peerIds = visibleChats.map((c) => c.user1_id === user.id ? c.user2_id : c.user1_id);
           const { data: peers } = await supabase.from('profiles').select('*').in('id', peerIds);
@@ -43,15 +39,12 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
           const previews = visibleChats.map(chat => {
             const peer = peers?.find(p => p.id === (chat.user1_id === user.id ? chat.user2_id : chat.user1_id));
             return { ...chat, peer, itemType: 'user' };
-          }).filter(c => c.peer); // Убираем битые чаты
-          
+          }).filter(c => c.peer);
           setChats(previews);
-        } else { 
-          setChats([]); 
-        }
+        } else { setChats([]); }
       }
 
-      // 2. Группы и каналы
+      // 2. Группы и Каналы
       const { data: myGroups } = await supabase.from('group_members').select('role, group_id, groups(*)').eq('user_id', user.id);
       if (myGroups) {
         const formattedGroups = myGroups.map(gm => {
@@ -66,7 +59,7 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
       if (sChat) setSavedMessagesChatId(sChat);
 
     } catch (error) { 
-      console.error("Ошибка загрузки:", error); 
+      console.error("Ошибка загрузки чатов:", error); 
     } finally { 
       clearTimeout(timer); 
       setLoading(false); 
@@ -77,7 +70,7 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
     if (user) loadData(); 
   }, [loadData, user]);
 
-  // --- УДАЛЕНИЕ ЧАТА / ВЫХОД ИЗ ГРУППЫ ---
+  // Выход из группы или удаление чата у себя
   const deleteChatForMe = async () => {
     if (!selectedChat || !user) return;
     const chatToDelete = selectedChat;
@@ -92,15 +85,16 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
     }
   };
 
+  // Удаление личного чата у всех
   const deleteChatForEveryone = async () => {
-    if (!selectedChat || selectedChat.itemType === 'group') return; // Группу нельзя удалить у всех
+    if (!selectedChat || selectedChat.itemType === 'group') return;
     const chatToDelete = selectedChat;
     setSelectedChat(null);
     setChats(prev => prev.filter(c => c.id !== chatToDelete.id));
     await supabase.from('chats').delete().eq('id', chatToDelete.id);
   };
 
-  // --- ДОЛГОЕ НАЖАТИЕ ---
+  // Долгое нажатие
   const handleTouchStart = (chat: any) => {
     longPressTimer.current = setTimeout(() => setSelectedChat(chat), 500); 
   };
@@ -112,7 +106,6 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
     }
   };
 
-  // --- ЕСЛИ ОТКРЫТ ПОИСК ---
   if (showSearch) {
     return (
       <div className="h-full relative" style={{ background: 'var(--app-bg)' }}>
@@ -125,7 +118,6 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
   return (
     <div className="flex flex-col h-full relative" style={{ background: 'var(--app-bg)' }}>
       
-      {/* МОДАЛКА СОЗДАНИЯ */}
       {createType && (
         <CreateGroupModal 
           type={createType} 
@@ -134,13 +126,13 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
         />
       )}
 
-      {/* ШАПКА */}
+      {/* Шапка */}
       <div className="sticky top-0 z-20 px-5 py-4 liquid-glass flex justify-between items-center">
         <h2 className="text-[26px] font-bold tracking-tight text-white">Чаты</h2>
         <button onClick={() => setShowSearch(true)} className="p-2 rounded-full liquid-glass text-lg text-white">🔍</button>
       </div>
 
-      {/* СПИСОК ЧАТОВ */}
+      {/* Лента */}
       <div className="flex-1 overflow-y-auto pb-32 relative z-10">
         <StoriesBar />
         
@@ -151,7 +143,7 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
             </div>
           ) : (
             <>
-              {/* ИЗБРАННОЕ */}
+              {/* Избранное (Защищено от удаления) */}
               {savedMessagesChatId && (
                 <ListItem 
                   id="saved" 
@@ -160,10 +152,13 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
                   message="Личные заметки" 
                   onClick={() => onOpenChat(savedMessagesChatId, profile, null)} 
                   isSaved 
+                  onContextMenu={(e: any) => e.preventDefault()}
+                  onTouchStart={() => {}} 
+                  onTouchEnd={() => {}}
                 />
               )}
 
-              {/* ГРУППЫ И КАНАЛЫ */}
+              {/* Группы и Каналы */}
               {groups.map((g) => (
                 <ListItem 
                   key={g.id} 
@@ -179,7 +174,7 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
                 />
               ))}
 
-              {/* ЛИЧНЫЕ ЧАТЫ */}
+              {/* Личные чаты */}
               {chats.map((c) => (
                 <ListItem 
                   key={c.id} 
@@ -205,14 +200,14 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
         </div>
       </div>
       
-      {/* КНОПКА СОЗДАНИЯ */}
+      {/* Кнопка создания (Плюс) */}
       <div className="fixed bottom-[110px] right-5 z-30">
         <motion.button whileTap={{ scale: 0.85 }} onClick={() => setShowCreateMenu(!showCreateMenu)} className="w-14 h-14 rounded-full flex items-center justify-center shadow-lg liquid-glass bg-blue-500 text-white">
           <motion.div animate={{ rotate: showCreateMenu ? 45 : 0 }}><PlusIcon size={26} /></motion.div>
         </motion.button>
       </div>
 
-      {/* МЕНЮ СОЗДАНИЯ */}
+      {/* Меню создания */}
       <AnimatePresence>
         {showCreateMenu && (
           <>
@@ -229,7 +224,7 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
         )}
       </AnimatePresence>
 
-      {/* МЕНЮ УДАЛЕНИЯ */}
+      {/* Меню удаления */}
       <AnimatePresence>
         {selectedChat && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedChat(null)}>
@@ -256,7 +251,7 @@ export default function ChatList({ onOpenChat, onViewProfile }: any) {
   );
 }
 
-// --- КОМПОНЕНТ СТРОКИ ЧАТА ---
+// Компонент строки чата
 const ListItem = memo(function ListItem({ avatarUrl, fallbackIcon, fallbackText, name, message, onClick, isSaved, isVerified, badgeType, onContextMenu, onTouchStart, onTouchEnd, onTouchMove }: any) {
   return (
     <div 
