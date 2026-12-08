@@ -5,44 +5,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon } from '@/components/Icons';
 import GiftAnimation from './GiftAnimation';
 
-// --- ВСТРОЕННАЯ ГАЛЕРЕЯ ---
+// Встроенная галерея
 function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files: File[], caption: string) => void }) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [caption, setCaption] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Логика открытия галереи
-  const openGallery = async () => {
-    // Проверяем, запущено ли приложение нативно (как APK)
-    const isNative = (window as any).Capacitor?.isNativePlatform?.();
-    
-    if (isNative) {
-      try {
-        // Если это APK, используем нативную камеру/галерею
-        const { Camera, CameraResultType, CameraSource } = await import('@capacitor/camera');
-        const image = await Camera.getPhoto({
-          quality: 90,
-          allowEditing: false,
-          resultType: CameraResultType.Uri,
-          source: CameraSource.Photos // Открывает именно Галерею
-        });
-        
-        if (image.webPath) {
-          const response = await fetch(image.webPath);
-          const blob = await response.blob();
-          const file = new File([blob], `photo_${Date.now()}.jpg`, { type: "image/jpeg" });
-          setSelectedFiles([file]);
-          setPreviews([image.webPath]);
-        }
-      } catch (e) {
-        console.log('Пользователь закрыл галерею');
-      }
-    } else {
-      // Если это обычный сайт (браузер), открываем скрытый инпут
-      fileInputRef.current?.click();
-    }
-  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -55,9 +23,7 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
   };
 
   const handleSend = () => {
-    if (selectedFiles.length > 0) {
-      onSend(selectedFiles, caption);
-    }
+    if (selectedFiles.length > 0) onSend(selectedFiles, caption);
   };
 
   return (
@@ -89,10 +55,7 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
             ))}
           </div>
         ) : (
-          <div 
-            onClick={openGallery}
-            className="w-full h-full border-2 border-dashed border-white/20 rounded-3xl flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 transition-colors"
-          >
+          <div onClick={() => fileInputRef.current?.click()} className="w-full h-full border-2 border-dashed border-white/20 rounded-3xl flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 transition-colors">
             <div className="w-20 h-20 bg-white/10 rounded-full flex items-center justify-center mb-4">
                <ImageIcon size={40} className="text-white" />
             </div>
@@ -104,16 +67,8 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
 
       {selectedFiles.length > 0 && (
         <motion.div initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="mt-4 bg-[#1a1a1a] rounded-2xl p-2 flex items-center gap-2">
-          <input 
-            type="text" 
-            value={caption} 
-            onChange={e => setCaption(e.target.value)} 
-            placeholder="Добавить подпись..." 
-            className="flex-1 bg-transparent text-white px-3 outline-none" 
-          />
-          <button onClick={handleSend} className="p-3 bg-blue-500 rounded-full text-white active:scale-95 transition-transform">
-            <SendIcon size={20} />
-          </button>
+          <input type="text" value={caption} onChange={e => setCaption(e.target.value)} placeholder="Добавить подпись..." className="flex-1 bg-transparent text-white px-3 outline-none" />
+          <button onClick={handleSend} className="p-3 bg-blue-500 rounded-full text-white active:scale-95 transition-transform"><SendIcon size={20} /></button>
         </motion.div>
       )}
 
@@ -122,7 +77,7 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
   );
 }
 
-// --- ОСНОВНОЙ КОМПОНЕНТ ЧАТА ---
+// Основной компонент
 export default function ChatView({ chatId, peer, group, onBack, onCall, onViewProfile }: any) {
   const { user } = useAuth();
   
@@ -179,8 +134,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
     const channel = supabase.channel(`chat_updates_${chatId || group?.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
-        const isCurrentChat = chatId && payload.new.chat_id === chatId;
-        const isCurrentGroup = group && payload.new.group_id === group.id;
+        const isCurrentChat = chatId && (payload.new as any).chat_id === chatId;
+        const isCurrentGroup = group && (payload.new as any).group_id === group.id;
 
         if (isCurrentChat || isCurrentGroup) {
           if (payload.eventType === 'INSERT') {
@@ -235,20 +190,12 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       const fileName = `chat_media/${Date.now()}_${Math.random()}.${file.name.split('.').pop() || 'jpg'}`;
       
       const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
-      if (uploadError) { 
-        alert('Ошибка загрузки: ' + uploadError.message); 
-        continue; 
-      }
+      if (uploadError) { alert('Ошибка загрузки: ' + uploadError.message); continue; }
       
       const { data } = supabase.storage.from('media').getPublicUrl(fileName);
       
       await supabase.from('messages').insert({ 
-        sender_id: user.id, 
-        content: caption.trim() || file.name, 
-        media_url: data.publicUrl, 
-        media_type: type, 
-        chat_id: group ? null : chatId, 
-        group_id: group ? group.id : null 
+        sender_id: user.id, content: caption.trim() || file.name, media_url: data.publicUrl, media_type: type, chat_id: group ? null : chatId, group_id: group ? group.id : null 
       });
     }
   };
@@ -292,8 +239,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       
       if ((profile?.leaf_balance || 0) < price) throw new Error(`Нужно ${price} листиков`);
       
-      await supabase.from('profiles').update({ leaf_balance: profile.leaf_balance - price }).eq('id', user.id);
-      await supabase.from('gifts').insert({ sender_id: user.id, sender_name: profile.display_name, receiver_id: peer.id, gift_type: giftType, message: giftMessage || 'Без сообщения' });
+      await supabase.from('profiles').update({ leaf_balance: (profile?.leaf_balance || 0) - price }).eq('id', user.id);
+      await supabase.from('gifts').insert({ sender_id: user.id, sender_name: profile?.display_name || 'User', receiver_id: peer.id, gift_type: giftType, message: giftMessage || 'Без сообщения' });
       
       await supabase.from('messages').insert({ 
         sender_id: user.id, content: `[ПОДАРОК]:${giftType}:${price}:${giftMessage || ''}`, chat_id: chatId, group_id: null 
@@ -410,23 +357,13 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         {selectedMsg && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
             <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="rounded-3xl p-2 w-full max-w-xs liquid-glass overflow-hidden" onClick={e => e.stopPropagation()}>
-              
               {selectedMsg.sender_id === user?.id && !selectedMsg.is_deleted && (
-                <button onClick={() => { setIsEditing(true); setInput(selectedMsg.content); setSelectedMsg(null); }} className="w-full flex items-center gap-3 p-4 text-white hover:bg-white/10 rounded-2xl">
-                  <EditIcon size={20} /> Изменить
-                </button>
+                <button onClick={() => { setIsEditing(true); setInput(selectedMsg.content); setSelectedMsg(null); }} className="w-full flex items-center gap-3 p-4 text-white hover:bg-white/10 rounded-2xl"><EditIcon size={20} /> Изменить</button>
               )}
-              
-              <button onClick={deleteForMe} className="w-full flex items-center gap-3 p-4 text-red-500 hover:bg-white/10 rounded-2xl">
-                <TrashIcon size={20} /> Удалить у себя
-              </button>
-              
+              <button onClick={deleteForMe} className="w-full flex items-center gap-3 p-4 text-red-500 hover:bg-white/10 rounded-2xl"><TrashIcon size={20} /> Удалить у себя</button>
               {selectedMsg.sender_id === user?.id && !selectedMsg.is_deleted && (
-                <button onClick={deleteForEveryone} className="w-full flex items-center gap-3 p-4 text-red-600 hover:bg-white/10 rounded-2xl">
-                  <TrashIcon size={20} /> Удалить у всех
-                </button>
+                <button onClick={deleteForEveryone} className="w-full flex items-center gap-3 p-4 text-red-600 hover:bg-white/10 rounded-2xl"><TrashIcon size={20} /> Удалить у всех</button>
               )}
-              
             </motion.div>
           </motion.div>
         )}
@@ -462,7 +399,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         {canPost ? (
           <div className="flex items-center gap-1">
             <button onClick={() => setShowMediaPicker(true)} className="p-2 text-white/70"><ImageIcon size={22} /></button>
-            
             <button onClick={() => musicInputRef.current?.click()} className="p-2 text-white/70"><MusicIcon size={22} /></button>
             <input type="file" ref={musicInputRef} hidden accept="audio/*" onChange={handleAudioUpload} />
             
@@ -481,4 +417,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-                  }
+            }
