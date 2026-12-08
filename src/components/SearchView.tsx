@@ -412,4 +412,4 @@ function NoResults() {
       <p className="text-gray-500 text-sm mt-1">Попробуйте другой запрос</p>
     </div>
   );
-                                    }
+                                    }  
