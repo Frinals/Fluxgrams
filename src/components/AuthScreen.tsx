@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 
-// Иконки (нарисованы прямо в коде, чтобы не зависеть от других файлов)
+// --- ИКОНКИ (Нарисованы в коде, чтобы не было ошибок импорта) ---
 const MailIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
@@ -46,8 +46,23 @@ const ShieldCheck = () => (
   </svg>
 );
 
+// --- НОВЫЕ ИКОНКИ ДЛЯ ПРОВЕРКИ ЮЗЕРНЕЙМА ---
+const CheckIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="20 6 9 17 4 12"></polyline>
+  </svg>
+);
+const XMarkIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18"></line>
+    <line x1="6" y1="6" x2="18" y2="18"></line>
+  </svg>
+);
+
+
 export default function AuthScreen() {
-  const { signIn, signUp, verifyOtp, needsEmailVerification } = useAuth();
+  // Достаем checkUsername из контекста
+  const { signIn, signUp, verifyOtp, needsEmailVerification, checkUsername } = useAuth();
   
   const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -64,9 +79,35 @@ export default function AuthScreen() {
   // OTP (код подтверждения)
   const [otp, setOtp] = useState('');
 
+  // Стейт для проверки юзернейма
+  const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken'>('idle');
+
+  // Проверка юзернейма с задержкой (чтобы не спамить базу)
+  useEffect(() => {
+    if (isLogin || username.length < 3) {
+      setUsernameStatus('idle');
+      return;
+    }
+
+    setUsernameStatus('checking');
+    const timer = setTimeout(async () => {
+      const isAvailable = await checkUsername(username);
+      setUsernameStatus(isAvailable ? 'available' : 'taken');
+    }, 600); // Ждем 0.6 сек после окончания ввода
+
+    return () => clearTimeout(timer);
+  }, [username, isLogin, checkUsername]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    // Не даем зарегистрироваться, если ник занят
+    if (!isLogin && usernameStatus !== 'available') {
+      setError('Пожалуйста, выберите свободный юзернейм');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -170,6 +211,7 @@ export default function AuthScreen() {
                 <AnimatePresence mode="popLayout">
                   {!isLogin && (
                     <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="space-y-4 overflow-hidden">
+                      
                       <div className="relative">
                         <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                           <UserIcon />
@@ -180,6 +222,7 @@ export default function AuthScreen() {
                           className="w-full bg-black/40 text-white placeholder-white/30 rounded-2xl py-3.5 pl-12 pr-4 outline-none border border-white/10 focus:border-purple-500 transition-colors"
                         />
                       </div>
+
                       <div className="relative">
                         <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                           <AtIcon />
@@ -187,9 +230,20 @@ export default function AuthScreen() {
                         <input 
                           type="text" value={username} onChange={e => setUsername(e.target.value)}
                           placeholder="@username" required={!isLogin}
-                          className="w-full bg-black/40 text-white placeholder-white/30 rounded-2xl py-3.5 pl-12 pr-4 outline-none border border-white/10 focus:border-purple-500 transition-colors"
+                          className="w-full bg-black/40 text-white placeholder-white/30 rounded-2xl py-3.5 pl-12 pr-12 outline-none border border-white/10 focus:border-purple-500 transition-colors"
                         />
+                        {/* Индикатор проверки юзернейма */}
+                        <div className="absolute inset-y-0 right-0 pr-4 flex items-center">
+                          {usernameStatus === 'checking' && <div className="w-5 h-5 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />}
+                          {usernameStatus === 'available' && <CheckIcon />}
+                          {usernameStatus === 'taken' && <XMarkIcon />}
+                        </div>
                       </div>
+                      
+                      {/* Текст ошибки под полем ввода */}
+                      {usernameStatus === 'taken' && (
+                        <p className="text-red-500 text-xs ml-2 -mt-2 font-medium">Этот юзернейм уже занят</p>
+                      )}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -221,7 +275,12 @@ export default function AuthScreen() {
 
                 {error && <p className="text-red-400 text-sm text-center bg-red-500/10 py-2 rounded-xl">{error}</p>}
 
-                <button type="submit" disabled={loading} className="w-full py-4 rounded-2xl font-bold text-white bg-gradient-to-r from-purple-600 to-blue-600 shadow-lg shadow-purple-500/30 active:scale-95 transition-transform disabled:opacity-50 mt-4">
+                {/* Кнопка блокируется, если ник занят или идет проверка */}
+                <button 
+                  type="submit" 
+                  disabled={loading || (!isLogin && usernameStatus !== 'available')} 
+                  className="w-full py-4 rounded-2xl font-bold text-white bg-gradient-to-r from-purple-600 to-blue-600 shadow-lg shadow-purple-500/30 active:scale-95 transition-transform disabled:opacity-50 mt-4"
+                >
                   {loading ? 'Загрузка...' : isLogin ? 'Войти' : 'Создать аккаунт'}
                 </button>
               </form>
