@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase';
 
 // Легкие компоненты грузим сразу
 import AuthScreen from '@/components/AuthScreen';
-import WelcomeScreen from '@/components/WelcomeScreen'; // <-- НОВЫЙ ЭКРАН
+import WelcomeScreen from '@/components/WelcomeScreen';
 import BottomNav, { Tab } from '@/components/BottomNav';
 import ChatList from '@/components/ChatList';
 import ChatView from '@/components/ChatView';
@@ -19,6 +19,8 @@ const FeedView = lazy(() => import('@/components/FeedView'));
 const CallsView = lazy(() => import('@/components/CallsView'));
 const CallScreen = lazy(() => import('@/components/CallScreen'));
 const GroupProfileModal = lazy(() => import('@/components/GroupProfileModal'));
+// ➕ НОВОЕ: поиск
+const SearchView = lazy(() => import('@/components/SearchView'));
 
 import { useCall } from '@/hooks/useCall';
 import { useNotifications } from '@/hooks/useNotifications';
@@ -35,22 +37,32 @@ const PageLoader = () => (
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
   constructor(props: any) { super(props); this.state = { hasError: false }; }
   static getDerivedStateFromError() { return { hasError: true }; }
-  render() { 
+  render() {
     if (this.state.hasError) return <div className="p-4 text-center text-red-500 font-bold bg-[#0f1115] h-full flex items-center justify-center">Ошибка загрузки. Попробуйте перезайти.</div>;
-    return this.props.children; 
+    return this.props.children;
   }
 }
+
+// Иконка поиска для плавающей кнопки
+const SearchFabIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
+  </svg>
+);
 
 function MessengerApp() {
   const { user, loading, needsEmailVerification } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('chats');
-  
+
   // Стейты для экранов
-  const [openChat, setOpenChat] = useState<any>(null); 
+  const [openChat, setOpenChat] = useState<any>(null);
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
   const [viewingGroupId, setViewingGroupId] = useState<string | null>(null);
-  const [showWelcome, setShowWelcome] = useState(true); // Стейт для онбординга
-  
+  const [showWelcome, setShowWelcome] = useState(true);
+
+  // ➕ НОВОЕ: состояние экрана поиска
+  const [showSearch, setShowSearch] = useState(false);
+
   // Стейты для постов
   const [showPostModal, setShowPostModal] = useState(false);
   const [postText, setPostText] = useState('');
@@ -59,6 +71,31 @@ function MessengerApp() {
   // Оффлайн-логика
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [lastSyncTime, setLastSyncTime] = useState(() => localStorage.getItem('last_sync') || 'только что');
+
+  // ➕ НОВОЕ: автоподписка на flux_official (страховка, если триггер в БД не сработал)
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: channel } = await supabase
+          .from('groups')
+          .select('id')
+          .eq('username', 'flux_official')
+          .maybeSingle();
+        if (!channel || cancelled) return;
+        // Если уже подписан — сервер вернёт unique violation, это нормально
+        await supabase.from('group_members').insert({
+          group_id: channel.id,
+          user_id: user.id,
+          role: 'member',
+        });
+      } catch {
+        // молча — не мешаем онбордингу
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.id]);
 
   useEffect(() => {
     const handleOnline = () => {
@@ -97,13 +134,46 @@ function MessengerApp() {
     else setViewingProfileId(id);
   }, []);
 
+  // ➕ НОВОЕ: адаптер для SearchView — определяет, группа это или юзер, и открывает корректно
+  const handleSearchOpen = useCallback(async (id: string) => {
+    try {
+      // 1) Пытаемся как группа/канал
+      const { data: group } = await supabase
+        .from('groups')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (group) {
+        setOpenChat({ chatId: null, peer: null, group });
+        setShowSearch(false);
+        return;
+      }
+
+      // 2) Пытаемся как пользователь → личный чат
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (profile) {
+        setOpenChat({ chatId: null, peer: profile, group: null });
+        setShowSearch(false);
+        return;
+      }
+
+      console.warn('Search opened unknown id:', id);
+    } catch (err) {
+      console.error('Failed to open from search:', err);
+    }
+  }, []);
+
   const handleCreatePost = async () => {
     if (!postText.trim() || !user) return;
     setIsPosting(true);
     await supabase.from('user_posts').insert({ user_id: user.id, content: postText });
-    setPostText(''); 
-    setShowPostModal(false); 
-    setIsPosting(false); 
+    setPostText('');
+    setShowPostModal(false);
+    setIsPosting(false);
     setViewingProfileId(user.id);
   };
 
@@ -119,7 +189,7 @@ function MessengerApp() {
 
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden relative" style={{ background: 'var(--app-bg)' }}>
-      
+
       {/* ПЛАШКА ОФФЛАЙН */}
       {!isOnline && (
         <div className="fixed top-0 left-0 right-0 z-[99999] bg-yellow-500 text-black text-[11px] font-bold text-center py-1.5 shadow-md flex items-center justify-center gap-2">
@@ -166,21 +236,27 @@ function MessengerApp() {
       <div className="flex-1 relative overflow-hidden">
         <Suspense fallback={<PageLoader />}>
           <ErrorBoundary>
-            {openChat ? (
-              <ChatView 
-                chatId={openChat.chatId} 
-                peer={openChat.peer} 
-                group={openChat.group} 
-                onBack={() => setOpenChat(null)} 
-                onCall={() => startCall(openChat.peer)} 
-                onViewProfile={handleViewProfile} 
+            {/* ➕ НОВОЕ: поиск идёт первым по приоритету */}
+            {showSearch ? (
+              <SearchView
+                onOpenChat={handleSearchOpen}
+                onClose={() => setShowSearch(false)}
+              />
+            ) : openChat ? (
+              <ChatView
+                chatId={openChat.chatId}
+                peer={openChat.peer}
+                group={openChat.group}
+                onBack={() => setOpenChat(null)}
+                onCall={() => startCall(openChat.peer)}
+                onViewProfile={handleViewProfile}
               />
             ) : (
               <>
                 {activeTab === 'chats' && (
-                  <ChatList 
-                    onOpenChat={handleOpenChat} 
-                    onViewProfile={handleViewProfile} 
+                  <ChatList
+                    onOpenChat={handleOpenChat}
+                    onViewProfile={handleViewProfile}
                   />
                 )}
                 {activeTab === 'calls' && <CallsView />}
@@ -192,8 +268,23 @@ function MessengerApp() {
         </Suspense>
       </div>
 
+      {/* ➕ НОВОЕ: плавающая кнопка поиска (только на «Чатах», не мешает нижней панели) */}
+      {activeTab === 'chats' && !openChat && !showSearch && (
+        <motion.button
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          onClick={() => setShowSearch(true)}
+          className="fixed left-4 bottom-24 z-40 w-11 h-11 rounded-full bg-white/10 backdrop-blur-lg border border-white/20 text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform"
+          aria-label="Поиск"
+        >
+          <SearchFabIcon />
+        </motion.button>
+      )}
+
       {/* НИЖНЯЯ ПАНЕЛЬ */}
-      {!openChat && <BottomNav active={activeTab} onChange={setActiveTab} onCreatePost={() => setShowPostModal(true)} />}
+      {!openChat && !showSearch && (
+        <BottomNav active={activeTab} onChange={setActiveTab} onCreatePost={() => setShowPostModal(true)} />
+      )}
 
       {/* МОДАЛКИ ПРОФИЛЯ И КАНАЛА */}
       <Suspense fallback={null}>
@@ -202,10 +293,10 @@ function MessengerApp() {
             <UserProfileModal profileId={viewingProfileId} onClose={() => setViewingProfileId(null)} />
           )}
           {viewingGroupId && (
-            <GroupProfileModal 
-              groupId={viewingGroupId} 
-              onClose={() => setViewingGroupId(null)} 
-              onOpenChat={handleOpenChat} 
+            <GroupProfileModal
+              groupId={viewingGroupId}
+              onClose={() => setViewingGroupId(null)}
+              onOpenChat={handleOpenChat}
               onViewProfile={handleViewProfile}
             />
           )}
@@ -218,18 +309,18 @@ function MessengerApp() {
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setShowPostModal(false)}>
             <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} className="rounded-3xl p-5 w-full max-w-md liquid-glass" onClick={e => e.stopPropagation()}>
               <h2 className="font-bold text-xl mb-4 text-white">Новый пост</h2>
-              <textarea 
-                value={postText} 
-                onChange={e => setPostText(e.target.value)} 
-                placeholder="О чем думаешь?" 
-                className="w-full h-32 p-4 rounded-2xl outline-none border text-[16px] bg-black/20 text-white border-white/10 focus:border-blue-500 transition-colors" 
+              <textarea
+                value={postText}
+                onChange={e => setPostText(e.target.value)}
+                placeholder="О чем думаешь?"
+                className="w-full h-32 p-4 rounded-2xl outline-none border text-[16px] bg-black/20 text-white border-white/10 focus:border-blue-500 transition-colors"
               />
               <div className="flex gap-3 mt-4">
                 <button onClick={() => setShowPostModal(false)} className="flex-1 py-3 rounded-2xl font-semibold bg-white/10 text-white active:scale-95 transition-transform">Отмена</button>
-                <button 
-                  onClick={handleCreatePost} 
-                  disabled={isPosting || !postText.trim()} 
-                  className="flex-1 py-3 rounded-2xl font-semibold text-white disabled:opacity-50 bg-blue-500 active:scale-95 transition-transform" 
+                <button
+                  onClick={handleCreatePost}
+                  disabled={isPosting || !postText.trim()}
+                  className="flex-1 py-3 rounded-2xl font-semibold text-white disabled:opacity-50 bg-blue-500 active:scale-95 transition-transform"
                 >
                   {isPosting ? 'Публикация...' : 'Опубликовать'}
                 </button>
