@@ -14,6 +14,7 @@ interface AuthContextValue {
   resendOtp: (email: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  checkUsername: (username: string) => Promise<boolean>; // <-- НОВАЯ ФУНКЦИЯ
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -44,6 +45,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateLastSeen = async (uid: string) => {
     if (!navigator.onLine) return;
     await supabase.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', uid);
+  };
+
+  // ПРОВЕРКА ЮЗЕРНЕЙМА (Свободен или занят)
+  const checkUsername = async (username: string) => {
+    const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+    if (cleanUsername.length < 3) return false;
+    
+    const { data } = await supabase.from('profiles').select('id').eq('username', cleanUsername).maybeSingle();
+    return !data; // true если свободен, false если занят
   };
 
   useEffect(() => {
@@ -86,12 +96,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { isMounted = false; listener.subscription.unsubscribe(); };
   }, []);
 
-  // СТАРТУЕМ ТАЙМЕР: обновляем last_seen каждую минуту
   useEffect(() => {
     if (!user) return;
-    const interval = setInterval(() => {
-      updateLastSeen(user.id);
-    }, 60000); // 1 минута
+    const interval = setInterval(() => { updateLastSeen(user.id); }, 60000);
     return () => clearInterval(interval);
   }, [user]);
 
@@ -107,11 +114,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: null };
   };
 
+  // ИСПРАВЛЕННАЯ РЕГИСТРАЦИЯ (используем update вместо insert)
   const signUp = async (email: string, password: string, username: string, displayName: string) => {
     const { data, error } = await supabase.auth.signUp({ email, password });
     if (error) return { error: error.message };
+    
     if (data.user) {
-      await supabase.from('profiles').insert({ id: data.user.id, username, display_name: displayName });
+      const cleanUsername = username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+      // Обновляем профиль, который уже создала база данных
+      const { error: updateError } = await supabase.from('profiles').update({ 
+        username: cleanUsername, 
+        display_name: displayName.trim() 
+      }).eq('id', data.user.id);
+
+      if (updateError) return { error: updateError.message };
     }
     return { error: null };
   };
@@ -128,7 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     if (user) {
-       await supabase.from('profiles').update({ last_seen: new Date(Date.now() - 300000).toISOString() }).eq('id', user.id); // Сбрасываем статус при выходе
+       await supabase.from('profiles').update({ last_seen: new Date(Date.now() - 300000).toISOString() }).eq('id', user.id);
     }
     await supabase.auth.signOut();
     setProfile(null); setUser(null); setSession(null); 
@@ -136,7 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ session, user, profile, loading, needsEmailVerification, signIn, signUp, verifyOtp, resendOtp, signOut, refreshProfile }}>  
+    <AuthContext.Provider value={{ session, user, profile, loading, needsEmailVerification, signIn, signUp, verifyOtp, resendOtp, signOut, refreshProfile, checkUsername }}>  
       {children}
     </AuthContext.Provider>
   );
