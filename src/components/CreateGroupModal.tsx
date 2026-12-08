@@ -10,8 +10,8 @@ export default function CreateGroupModal({ type, onClose, onSuccess }: { type: '
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [description, setDescription] = useState('');
-  const [isPrivate, setIsPrivate] = useState(false); // <-- Стейт для приватности
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null); // <-- Стейт для аватарки
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   
   const [loading, setLoading] = useState(false);
@@ -56,8 +56,8 @@ export default function CreateGroupModal({ type, onClose, onSuccess }: { type: '
           description: description.trim(),
           type: type,
           creator_id: user.id,
-          avatar_url: avatarUrl, // <-- Передаем аватарку
-          is_private: type === 'group' ? isPrivate : false, // <-- Передаем приватность (только для групп)
+          avatar_url: avatarUrl,
+          is_private: type === 'group' ? isPrivate : false,
         })
         .select()
         .single();
@@ -67,12 +67,19 @@ export default function CreateGroupModal({ type, onClose, onSuccess }: { type: '
         throw groupError;
       }
 
-      // Добавляем создателя как админа
-      await supabase.from('group_members').insert({
+      // ✅ ИСПРАВЛЕНО: роль 'owner' вместо 'creator'
+      // и проверяем ошибку — иначе создатель "выпадает" из участников
+      const { error: memberError } = await supabase.from('group_members').insert({
         group_id: newGroup.id,
         user_id: user.id,
-        role: 'creator'
+        role: 'owner',
       });
+
+      if (memberError) {
+        // Откатываем группу, чтобы не оставалась "сиротой" без владельца
+        await supabase.from('groups').delete().eq('id', newGroup.id);
+        throw new Error('Не удалось добавить вас как владельца: ' + memberError.message);
+      }
 
       onSuccess(newGroup.id);
     } catch (err: any) {
@@ -93,7 +100,6 @@ export default function CreateGroupModal({ type, onClose, onSuccess }: { type: '
 
         <div className="p-4 space-y-4 overflow-y-auto max-h-[70vh]">
           
-          {/* АВАТАРКА */}
           <div className="flex justify-center mb-2">
              <div 
                onClick={() => avatarInputRef.current?.click()}
@@ -131,7 +137,6 @@ export default function CreateGroupModal({ type, onClose, onSuccess }: { type: '
             <textarea value={description} onChange={e => setDescription(e.target.value)} className="w-full p-3 rounded-xl bg-black/30 text-white border border-white/10 outline-none resize-none h-20 focus:border-blue-500 transition-colors" placeholder="О чем это?" />
           </div>
 
-          {/* ПЕРЕКЛЮЧАТЕЛЬ ПРИВАТНОСТИ (ТОЛЬКО ДЛЯ ГРУПП) */}
           {type === 'group' && (
             <div className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/10">
               <div>
