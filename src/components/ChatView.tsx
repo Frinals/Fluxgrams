@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { encryptFor, decryptFrom } from '@/lib/crypto'; // ✅ ИМПОРТ ШИФРОВАНИЯ
+import { encryptFor, decryptFrom } from '@/lib/crypto'; // ✅ ШИФРОВАНИЕ
 import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon } from '@/components/Icons';
 import GiftAnimation from './GiftAnimation';
 
@@ -101,7 +101,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const musicInputRef = useRef<HTMLInputElement>(null);
 
   const isChannel = group?.type === 'channel';
-  // ✅ ИСПРАВЛЕНО: проверяем 'owner' (как в базе) и 'creator' (на всякий случай)
   const isCreator = group?.creator_id === user?.id || group?.my_role === 'owner' || group?.my_role === 'creator';
   const canPost = !group || !isChannel || isCreator; 
 
@@ -125,14 +124,12 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     
     const { data, error } = await query;
     if (!error && data) {
-      // ✅ РАСШИФРОВКА ИСТОРИИ
+      // ✅ РАСШИФРОВКА ПРИ ЗАГРУЗКЕ
       const decryptedData = await Promise.all(
         data.map(async (msg) => {
-          // Расшифровываем только если это не подарок и есть текст
           if (msg.content && !msg.content.startsWith('[ПОДАРОК]:')) {
             try {
               const otherId = msg.sender_id === user?.id ? (group ? group.id : peer?.id) : msg.sender_id;
-              // Для личек расшифровываем (для каналов ключей пока нет, вернется как есть)
               if (!group) {
                 const decryptedText = await decryptFrom(user!.id, otherId, msg.content);
                 return { ...msg, content: decryptedText };
@@ -161,7 +158,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
         if (isCurrentChat || isCurrentGroup) {
           if (payload.eventType === 'INSERT') {
-            // ✅ РАСШИФРОВКА НОВЫХ СООБЩЕНИЙ В РЕАЛЬНОМ ВРЕМЕНИ
+            // ✅ РАСШИФРОВКА НОВЫХ REALTIME-СООБЩЕНИЙ
             const handleNewMessage = async () => {
               let newMsg = payload.new as any;
               if (newMsg.content && !newMsg.content.startsWith('[ПОДАРОК]:')) {
@@ -192,35 +189,40 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
+  // ✅ ОБНОВЛЕННЫЙ handleSend С ОТЛАДКОЙ
   const handleSend = async () => {
     if (!input.trim() || !user || !canPost) return;
     const text = input;
     setInput('');
     
     if (isEditing && selectedMsg) {
-      // ✅ Если редактируем, тоже шифруем
       let encryptedEdit = text;
       if (!group && peer) {
-         try { encryptedEdit = await encryptFor(user.id, peer.id, text); } catch(e){}
+         try { 
+             encryptedEdit = await encryptFor(user.id, peer.id, text); 
+         } catch(e: any) { 
+             alert('Ошибка шифрования при редактировании: ' + e.message); 
+         }
       }
       await supabase.from('messages').update({ content: encryptedEdit }).eq('id', selectedMsg.id);
       setIsEditing(false); setSelectedMsg(null); return;
     }
 
-    // ✅ ШИФРУЕМ ТЕКСТ ПЕРЕД ОТПРАВКОЙ
     let encryptedContent = text;
+    
+    // ЛОВИМ ОШИБКУ
     if (!group && peer) {
       try {
         encryptedContent = await encryptFor(user.id, peer.id, text);
-      } catch (err) {
+      } catch (err: any) {
         console.error('Ошибка шифрования:', err);
+        alert('❌ ШИФРОВАНИЕ НЕ СРАБОТАЛО!\nПричина: ' + err.message);
       }
     }
 
     const tempId = `temp-${Date.now()}`;
     setMessages(prev => [...prev, { id: tempId, sender_id: user.id, content: text, created_at: new Date().toISOString() }]);
     
-    // В базу летит зашифрованный текст, если это личка. В группы - открытый (пока).
     const { data, error } = await supabase.from('messages').insert({ 
       sender_id: user.id, content: encryptedContent, chat_id: group ? null : chatId, group_id: group ? group.id : null 
     }).select().single();
@@ -229,7 +231,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       alert('Ошибка отправки: ' + error.message);
       setMessages(prev => prev.filter(m => m.id !== tempId)); 
     } else if (data) {
-      // В UI показываем исходный текст (text), а не зашифрованный
       setMessages(prev => prev.map(m => m.id === tempId ? { ...data, content: text } : m));
     }
   };
@@ -343,7 +344,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         <button onClick={onBack} className="p-2 rounded-full active:scale-90 text-white"><BackIcon size={24} /></button>
         <div onClick={() => onViewProfile(group ? group.id : peer?.id, !!group)} className="flex flex-col items-center cursor-pointer">
           <div className="w-10 h-10 rounded-full overflow-hidden mb-1 bg-gray-700 flex items-center justify-center text-white font-bold">
-            {/* ✅ Добавил проверку на group.name, чтобы не вылетало в 'U' */}
             {(group ? group.avatar_url : peer?.avatar_url) ? <img src={group ? group.avatar_url : peer.avatar_url} className="w-full h-full object-cover" /> : (group ? group.name?.[0] || 'C' : peer?.display_name?.[0] || 'U')}
           </div>
           <div className="flex items-center gap-1">
@@ -471,4 +471,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-        }
+            }
