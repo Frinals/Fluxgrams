@@ -63,7 +63,7 @@ function MessengerApp() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [lastSyncTime, setLastSyncTime] = useState(() => localStorage.getItem('last_sync') || 'только что');
 
-  // ✅ FIX: upsert вместо insert — не падает, если уже подписан
+  // Автоподписка на flux_official
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
@@ -105,6 +105,8 @@ function MessengerApp() {
   }, []);
 
   useNotifications();
+  
+  // ✅ ХУК ЗВОНКОВ (ОБНОВЛЕННЫЙ)
   const { callState, remotePeer, isMuted, startCall, acceptCall, endCall, toggleMute } = useCall();
 
   const ringtoneRef = useRef<HTMLAudioElement>(null);
@@ -122,7 +124,6 @@ function MessengerApp() {
     else setViewingProfileId(id);
   }, []);
 
-  // ✅ FIX: async обёрнут в void Promise — совместимо с типом (id: string) => void
   const handleSearchOpen = useCallback((id: string) => {
     void (async () => {
       try {
@@ -176,11 +177,12 @@ function MessengerApp() {
 
       <audio ref={ringtoneRef} src="https://actions.google.com/sounds/v1/alarms/phone_alerts_and_ringtones.ogg" loop className="hidden" />
 
+      {/* БАННЕР ВХОДЯЩЕГО ЗВОНКА */}
       <Suspense fallback={null}>
         <AnimatePresence>
           {callState === 'incoming' && (
             <motion.div
-              key="incoming-call"  // ✅ FIX: key для exit-анимации
+              key="incoming-call"
               initial={{ y: -100 }} animate={{ y: 0 }} exit={{ y: -100 }}
               className="fixed top-4 left-4 right-4 z-[99999] rounded-3xl p-4 shadow-2xl flex items-center justify-between liquid-glass"
             >
@@ -202,12 +204,17 @@ function MessengerApp() {
         </AnimatePresence>
       </Suspense>
 
+      {/* ПОЛНОЭКРАННЫЙ ЗВОНОК */}
       <Suspense fallback={null}>
         <AnimatePresence>
           {(callState === 'calling' || callState === 'active') && (
             <CallScreen
-              key="call-screen"  // ✅ FIX: key для exit-анимации
-              callState={callState} peer={remotePeer} isMuted={isMuted} toggleMute={toggleMute} endCall={endCall}
+              key="call-screen"
+              callState={callState} 
+              peer={remotePeer} 
+              isMuted={isMuted} 
+              toggleMute={toggleMute} 
+              endCall={endCall}
             />
           )}
         </AnimatePresence>
@@ -227,7 +234,7 @@ function MessengerApp() {
                 peer={openChat.peer}
                 group={openChat.group}
                 onBack={() => setOpenChat(null)}
-                // ✅ FIX: звонок только для личных чатов, где есть peer
+                // ✅ ЗАЩИТА ОТ ВЫЛЕТА ПРИ КЛИКЕ НА ЗВОНОК В КАНАЛЕ
                 onCall={
                   openChat.peer
                     ? () => startCall(openChat.peer)
@@ -270,14 +277,14 @@ function MessengerApp() {
         <AnimatePresence>
           {viewingProfileId && (
             <UserProfileModal
-              key={`profile-${viewingProfileId}`}  // ✅ FIX
+              key={`profile-${viewingProfileId}`}
               profileId={viewingProfileId}
               onClose={() => setViewingProfileId(null)}
             />
           )}
           {viewingGroupId && (
             <GroupProfileModal
-              key={`group-${viewingGroupId}`}  // ✅ FIX
+              key={`group-${viewingGroupId}`}
               groupId={viewingGroupId}
               onClose={() => setViewingGroupId(null)}
               onOpenChat={handleOpenChat}
