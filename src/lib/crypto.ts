@@ -50,17 +50,35 @@ async function loadPrivKey(userId: string): Promise<string | null> {
  * Если ключ уже есть — ничего не делает.
  */
 export async function initMyKeys(userId: string): Promise<void> {
-  const existing = await loadPrivKey(userId);
-  if (existing) return; // уже есть
+  try {
+    const existing = await loadPrivKey(userId);
+    if (existing) {
+      console.log('Ключи уже есть в IndexedDB');
+      return; // уже есть
+    }
 
-  const priv = x25519.utils.randomPrivateKey();
-  const pub = x25519.getPublicKey(priv);
+    console.log('Генерация новых ключей...');
+    const priv = x25519.utils.randomPrivateKey();
+    const pub = x25519.getPublicKey(priv);
 
-  await savePrivKey(userId, toB64(priv));
-  await supabase.from('user_keys').upsert({
-    user_id: userId,
-    public_key: toB64(pub),
-  });
+    // Сохраняем приватный ключ в память телефона/браузера
+    await savePrivKey(userId, toB64(priv));
+    alert('✅ Шаг 1: Приватный ключ сохранен в память устройства');
+
+    // Пытаемся сохранить публичный ключ в Supabase
+    const { error } = await supabase.from('user_keys').upsert({
+      user_id: userId,
+      public_key: toB64(pub),
+    });
+
+    if (error) {
+      alert('❌ Шаг 2 ОШИБКА БАЗЫ: ' + error.message);
+    } else {
+      alert('✅ Шаг 2: Публичный ключ успешно отправлен в Supabase!');
+    }
+  } catch (err: any) {
+    alert('❌ КРИТИЧЕСКАЯ ОШИБКА: ' + err.message);
+  }
 }
 
 /** Достаём чужой публичный ключ из Supabase */
