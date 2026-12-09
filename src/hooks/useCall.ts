@@ -1,116 +1,187 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
+import Peer from 'simple-peer';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 
+export type CallState = 'idle' | 'calling' | 'incoming' | 'active';
+
 export function useCall() {
   const { user } = useAuth();
-  const [callState, setCallState] = useState<'idle' | 'calling' | 'incoming' | 'active'>('idle');
+  const [callState, setCallState] = useState<CallState>('idle');
   const [remotePeer, setRemotePeer] = useState<any>(null);
-  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   
-  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const peerRef = useRef<Peer.Instance | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const callIdRef = useRef<string | null>(null);
   const channelRef = useRef<any>(null);
-  const remoteOfferRef = useRef<any>(null);
+  const incomingOfferRef = useRef<any>(null);
 
+  // Создаем невидимый тег <audio> для звука собеседника
   useEffect(() => {
-    if (!user) return;
-    const channel = supabase.channel(`calls:${user.id}`);
-    
-    channel.on('broadcast', { event: 'incoming_call' }, async (payload) => {
-      remoteOfferRef.current = payload.payload.sdp;
-      const { data } = await supabase.from('profiles').select('*').eq('id', payload.payload.from).single();
-      setRemotePeer(data || { id: payload.payload.from });
-      setCallState('incoming');
+    const audio = new Audio();
+    audio.autoplay = true;
+    remoteAudioRef.current = audio;
+    return () => { audio.pause(); audio.srcObject = null; };
+  }, []);
+
+  // Очистка всех ресурсов (микрофон, соединение, каналы)
+  const cleanup = useCallback(() => {
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach(track => track.stop());
+      localStreamRef.current = null;
+    }
+    if (peerRef.current) {
+      peerRef.current.removeAllListeners();
+      peerRef.current.destroy();
+      peerRef.current = null;
+    }
+    if (channelRef.current) {
+      supabase.removeChannel(channelRef.current);
+      channelRef.current = null;
+    }
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = null;
+    }
+    setCallState('idle');
+    setRemotePeer(null);
+    setIsMuted(false);
+    callIdRef.current = null;
+    incomingOfferRef.current = null;
+  }, []);
+
+  // Получение микрофона (высокое качество)
+  const getMedia = async () => {
+    if (localStreamRef.current) return localStreamRef.current;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000 },
+      video: false
     });
-
-    channel.on('broadcast', { event: 'call_accepted' }, async (payload) => {
-      setCallState('active');
-      if (pcRef.current) await pcRef.current.setRemoteDescription(new RTCSessionDescription(payload.payload.sdp));
-    });
-
-    channel.on('broadcast', { event: 'ice_candidate' }, async (payload) => {
-      if (pcRef.current) {
-        try { await pcRef.current.addIceCandidate(new RTCIceCandidate(payload.payload.candidate)); } catch (e) {}
-      }
-    });
-
-    channel.on('broadcast', { event: 'call_ended' }, () => { endCallLocal(); });
-
-    channel.subscribe();
-    channelRef.current = channel;
-    return () => { supabase.removeChannel(channel); };
-  }, [user]);
-
-  const startCall = useCallback(async (peer: any) => {
-    if (!user) return; // <-- ИСПРАВЛЕНИЕ ОШИБКИ
-    setCallState('calling'); setRemotePeer(peer);
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    setLocalStream(stream);
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
-    pcRef.current = pc;
-    
-    stream.getTracks().forEach(track => pc.addTrack(track, stream));
-    pc.ontrack = (event) => { const audio = new Audio(); audio.srcObject = event.streams[0]; audio.play().catch(e => console.log('Audio error:', e)); };
-
-    pc.onicecandidate = (event) => {
-      if (event.candidate) {
-        const peerChannel = supabase.channel(`calls:${peer.id}`);
-        peerChannel.subscribe(s => s === 'SUBSCRIBED' && peerChannel.send({ type: 'broadcast', event: 'ice_candidate', payload: { candidate: event.candidate } }));
-      }
-    };
-
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    
-    const peerChannel = supabase.channel(`calls:${peer.id}`);
-    peerChannel.subscribe(s => s === 'SUBSCRIBED' && peerChannel.send({ type: 'broadcast', event: 'incoming_call', payload: { from: user.id, sdp: offer } }));
-  }, [user]);
-
-  const acceptCall = useCallback(async () => {
-    if (!remotePeer || !remoteOfferRef.current) return;
-    setCallState('active');
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    setLocalStream(stream);
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
-    pcRef.current = pc;
-    
-    stream.getTracks().forEach(track => pc.addTrack(track, stream));
-    pc.ontrack = (event) => { const audio = new Audio(); audio.srcObject = event.streams[0]; audio.play().catch(e => console.log('Audio error:', e)); };
-
-    pc.onicecandidate = (event) => {
-      if (event.candidate) {
-        const callerChannel = supabase.channel(`calls:${remotePeer.id}`);
-        callerChannel.subscribe(s => s === 'SUBSCRIBED' && callerChannel.send({ type: 'broadcast', event: 'ice_candidate', payload: { candidate: event.candidate } }));
-      }
-    };
-
-    await pc.setRemoteDescription(new RTCSessionDescription(remoteOfferRef.current));
-    const answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    
-    const callerChannel = supabase.channel(`calls:${remotePeer.id}`);
-    callerChannel.subscribe(s => s === 'SUBSCRIBED' && callerChannel.send({ type: 'broadcast', event: 'call_accepted', payload: { sdp: answer } }));
-  }, [remotePeer]);
-
-  const endCallLocal = () => {
-    pcRef.current?.close();
-    localStream?.getTracks().forEach(t => t.stop());
-    setCallState('idle'); setLocalStream(null); setRemotePeer(null); setIsMuted(false);
+    localStreamRef.current = stream;
+    return stream;
   };
 
-  const endCall = useCallback(() => {
-    if (remotePeer) {
-      const peerChannel = supabase.channel(`calls:${remotePeer.id}`);
-      peerChannel.subscribe(s => s === 'SUBSCRIBED' && peerChannel.send({ type: 'broadcast', event: 'call_ended' }));
-    }
-    endCallLocal();
-  }, [remotePeer, localStream]);
+  // 📞 ИСХОДЯЩИЙ ЗВОНОК
+  const startCall = useCallback(async (peer: any) => {
+    if (!user || callState !== 'idle') return;
+    
+    const newCallId = `${user.id}_${peer.id}_${Date.now()}`;
+    callIdRef.current = newCallId;
+    setRemotePeer(peer);
+    setCallState('calling');
 
+    try {
+      const stream = await getMedia();
+      const p = new Peer({ initiator: true, trickle: true, stream });
+      peerRef.current = p;
+
+      p.on('signal', (data) => {
+        supabase.from('call_signals').insert({
+          call_id: newCallId, sender_id: user.id, receiver_id: peer.id, type: 'offer', payload: data
+        }).then();
+      });
+
+      p.on('stream', (remoteStream) => {
+        if (remoteAudioRef.current) remoteAudioRef.current.srcObject = remoteStream;
+        setCallState('active');
+      });
+
+      p.on('error', () => cleanup());
+      p.on('close', () => cleanup());
+
+      // Слушаем ответные сигналы (answer/ice/end)
+      subscribeToSignals(newCallId, peer.id, p);
+    } catch (err) {
+      console.error('Ошибка звонка:', err);
+      cleanup();
+    }
+  }, [user, callState, cleanup]);
+
+  // 📥 ВХОДЯЩИЙ ЗВОНОК (Принятие)
+  const acceptCall = useCallback(async () => {
+    if (!user || !remotePeer || !incomingOfferRef.current) return;
+    setCallState('calling');
+
+    try {
+      const stream = await getMedia();
+      const p = new Peer({ initiator: false, trickle: true, stream });
+      peerRef.current = p;
+
+      // Применяем offer от звонящего
+      p.signal(incomingOfferRef.current);
+
+      p.on('signal', (data) => {
+        supabase.from('call_signals').insert({
+          call_id: callIdRef.current, sender_id: user.id, receiver_id: remotePeer.id, type: 'answer', payload: data
+        }).then();
+      });
+
+      p.on('stream', (remoteStream) => {
+        if (remoteAudioRef.current) remoteAudioRef.current.srcObject = remoteStream;
+        setCallState('active');
+      });
+
+      p.on('error', () => cleanup());
+      p.on('close', () => cleanup());
+
+      subscribeToSignals(callIdRef.current!, remotePeer.id, p);
+    } catch (err) {
+      console.error('Ошибка приема:', err);
+      cleanup();
+    }
+  }, [user, remotePeer, cleanup]);
+
+  // Подписка на Realtime-сигналы для конкретного звонка
+  const subscribeToSignals = (callId: string, peerId: string, peerInstance: Peer.Instance) => {
+    const ch = supabase.channel(`call_${callId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: `call_id=eq.${callId}` }, (payload) => {
+        const sig = payload.new;
+        if (sig.sender_id === user?.id) return; // Игнорируем свои же сигналы
+        
+        if (sig.type === 'end') { cleanup(); }
+        else { peerInstance.signal(sig.payload); }
+      }).subscribe();
+    channelRef.current = ch;
+  };
+
+  // ❌ СБРОС ЗВОНКА
+  const endCall = useCallback(async () => {
+    if (user && remotePeer && callIdRef.current) {
+      // Отправляем сигнал, чтобы у собеседника тоже сбросилось
+      await supabase.from('call_signals').insert({
+        call_id: callIdRef.current, sender_id: user.id, receiver_id: remotePeer.id, type: 'end'
+      });
+    }
+    cleanup();
+  }, [user, remotePeer, cleanup]);
+
+  // 🔇 ВЫКЛЮЧЕНИЕ МИКРОФОНА
   const toggleMute = useCallback(() => {
-    localStream?.getAudioTracks().forEach(track => { track.enabled = !track.enabled; });
-    setIsMuted(!isMuted);
-  }, [localStream, isMuted]);
+    if (!localStreamRef.current) return;
+    const nextMute = !isMuted;
+    localStreamRef.current.getAudioTracks().forEach(t => { t.enabled = !nextMute; });
+    setIsMuted(nextMute);
+  }, [isMuted]);
+
+  // Глобальный слушатель входящих звонков (когда мы в 'idle')
+  useEffect(() => {
+    if (!user) return;
+    const ch = supabase.channel('global_incoming_calls')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: `receiver_id=eq.${user.id}` }, async (payload) => {
+        const sig = payload.new;
+        if (sig.type === 'offer' && callState === 'idle') {
+          const { data: profile } = await supabase.from('profiles').select('*').eq('id', sig.sender_id).single();
+          if (profile) {
+            callIdRef.current = sig.call_id;
+            incomingOfferRef.current = sig.payload;
+            setRemotePeer(profile);
+            setCallState('incoming');
+          }
+        }
+      }).subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [user, callState]);
 
   return { callState, remotePeer, isMuted, startCall, acceptCall, endCall, toggleMute };
 }
