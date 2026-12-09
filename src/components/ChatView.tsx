@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
+import { encryptFor, decryptFrom } from '@/lib/crypto'; // ✅ ИМПОРТ ШИФРОВАНИЯ
 import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon } from '@/components/Icons';
 import GiftAnimation from './GiftAnimation';
 
@@ -100,7 +101,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const musicInputRef = useRef<HTMLInputElement>(null);
 
   const isChannel = group?.type === 'channel';
-  const isCreator = group?.creator_id === user?.id || group?.my_role === 'creator';
+  // ✅ ИСПРАВЛЕНО: проверяем 'owner' (как в базе) и 'creator' (на всякий случай)
+  const isCreator = group?.creator_id === user?.id || group?.my_role === 'owner' || group?.my_role === 'creator';
   const canPost = !group || !isChannel || isCreator; 
 
   const markAsRead = useCallback(async () => {
@@ -123,10 +125,30 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     
     const { data, error } = await query;
     if (!error && data) {
-      const visibleMsgs = data.filter(m => !m.deleted_for?.includes(user?.id));
+      // ✅ РАСШИФРОВКА ИСТОРИИ
+      const decryptedData = await Promise.all(
+        data.map(async (msg) => {
+          // Расшифровываем только если это не подарок и есть текст
+          if (msg.content && !msg.content.startsWith('[ПОДАРОК]:')) {
+            try {
+              const otherId = msg.sender_id === user?.id ? (group ? group.id : peer?.id) : msg.sender_id;
+              // Для личек расшифровываем (для каналов ключей пока нет, вернется как есть)
+              if (!group) {
+                const decryptedText = await decryptFrom(user!.id, otherId, msg.content);
+                return { ...msg, content: decryptedText };
+              }
+            } catch (e) {
+              console.warn('Не удалось расшифровать сообщение', msg.id);
+            }
+          }
+          return msg;
+        })
+      );
+
+      const visibleMsgs = decryptedData.filter(m => !m.deleted_for?.includes(user?.id));
       setMessages(visibleMsgs);
     }
-  }, [chatId, group, user]);
+  }, [chatId, group, peer, user]);
 
   useEffect(() => {
     loadMessages();
@@ -139,7 +161,21 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
         if (isCurrentChat || isCurrentGroup) {
           if (payload.eventType === 'INSERT') {
-            setMessages(prev => prev.some(m => m.id === payload.new.id) ? prev : [...prev, payload.new]);
+            // ✅ РАСШИФРОВКА НОВЫХ СООБЩЕНИЙ В РЕАЛЬНОМ ВРЕМЕНИ
+            const handleNewMessage = async () => {
+              let newMsg = payload.new as any;
+              if (newMsg.content && !newMsg.content.startsWith('[ПОДАРОК]:')) {
+                try {
+                  const otherId = newMsg.sender_id === user?.id ? (group ? group.id : peer?.id) : newMsg.sender_id;
+                  if (!group) {
+                     const decryptedText = await decryptFrom(user!.id, otherId, newMsg.content);
+                     newMsg = { ...newMsg, content: decryptedText };
+                  }
+                } catch (e) {}
+              }
+              setMessages(prev => prev.some(m => m.id === newMsg.id) ? prev : [...prev, newMsg]);
+            };
+            handleNewMessage();
             markAsRead();
           }
           if (payload.eventType === 'UPDATE') {
@@ -152,7 +188,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         }
       }).subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [loadMessages, chatId, group, markAsRead]);
+  }, [loadMessages, chatId, group, markAsRead, peer, user]);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
@@ -162,22 +198,39 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     setInput('');
     
     if (isEditing && selectedMsg) {
-      await supabase.from('messages').update({ content: text }).eq('id', selectedMsg.id);
+      // ✅ Если редактируем, тоже шифруем
+      let encryptedEdit = text;
+      if (!group && peer) {
+         try { encryptedEdit = await encryptFor(user.id, peer.id, text); } catch(e){}
+      }
+      await supabase.from('messages').update({ content: encryptedEdit }).eq('id', selectedMsg.id);
       setIsEditing(false); setSelectedMsg(null); return;
+    }
+
+    // ✅ ШИФРУЕМ ТЕКСТ ПЕРЕД ОТПРАВКОЙ
+    let encryptedContent = text;
+    if (!group && peer) {
+      try {
+        encryptedContent = await encryptFor(user.id, peer.id, text);
+      } catch (err) {
+        console.error('Ошибка шифрования:', err);
+      }
     }
 
     const tempId = `temp-${Date.now()}`;
     setMessages(prev => [...prev, { id: tempId, sender_id: user.id, content: text, created_at: new Date().toISOString() }]);
     
+    // В базу летит зашифрованный текст, если это личка. В группы - открытый (пока).
     const { data, error } = await supabase.from('messages').insert({ 
-      sender_id: user.id, content: text, chat_id: group ? null : chatId, group_id: group ? group.id : null 
+      sender_id: user.id, content: encryptedContent, chat_id: group ? null : chatId, group_id: group ? group.id : null 
     }).select().single();
 
     if (error) {
       alert('Ошибка отправки: ' + error.message);
       setMessages(prev => prev.filter(m => m.id !== tempId)); 
     } else if (data) {
-      setMessages(prev => prev.map(m => m.id === tempId ? data : m));
+      // В UI показываем исходный текст (text), а не зашифрованный
+      setMessages(prev => prev.map(m => m.id === tempId ? { ...data, content: text } : m));
     }
   };
 
@@ -290,7 +343,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         <button onClick={onBack} className="p-2 rounded-full active:scale-90 text-white"><BackIcon size={24} /></button>
         <div onClick={() => onViewProfile(group ? group.id : peer?.id, !!group)} className="flex flex-col items-center cursor-pointer">
           <div className="w-10 h-10 rounded-full overflow-hidden mb-1 bg-gray-700 flex items-center justify-center text-white font-bold">
-            {(group ? group.avatar_url : peer?.avatar_url) ? <img src={group ? group.avatar_url : peer.avatar_url} className="w-full h-full object-cover" /> : (group ? group.name[0] : peer?.display_name?.[0] || 'U')}
+            {/* ✅ Добавил проверку на group.name, чтобы не вылетало в 'U' */}
+            {(group ? group.avatar_url : peer?.avatar_url) ? <img src={group ? group.avatar_url : peer.avatar_url} className="w-full h-full object-cover" /> : (group ? group.name?.[0] || 'C' : peer?.display_name?.[0] || 'U')}
           </div>
           <div className="flex items-center gap-1">
             <p className="font-semibold text-[15px] leading-tight text-white">{group ? group.name : peer?.display_name}</p>
@@ -417,4 +471,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-            }
+        }
