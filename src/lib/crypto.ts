@@ -44,44 +44,34 @@ async function loadPrivKey(userId: string): Promise<string | null> {
 
 // ---------- Публичный API ----------
 
-/**
- * Вызывается ОДИН РАЗ после логина.
- * Генерирует пару ключей, приватный кладёт в IndexedDB, публичный — в Supabase.
- * Если ключ уже есть — ничего не делает.
- */
 export async function initMyKeys(userId: string): Promise<void> {
   try {
     const existing = await loadPrivKey(userId);
-    if (existing) {
-      console.log('Ключи уже есть в IndexedDB');
-      return; // уже есть
-    }
+    if (existing) return; // Ключи уже есть, выходим
 
-    console.log('Генерация новых ключей...');
+    console.log('Генерация новых ключей E2EE...');
     const priv = x25519.utils.randomPrivateKey();
     const pub = x25519.getPublicKey(priv);
 
-    // Сохраняем приватный ключ в память телефона/браузера
+    // Сохраняем приватный ключ локально
     await savePrivKey(userId, toB64(priv));
-    alert('✅ Шаг 1: Приватный ключ сохранен в память устройства');
 
-    // Пытаемся сохранить публичный ключ в Supabase
+    // Сохраняем публичный ключ в Supabase
     const { error } = await supabase.from('user_keys').upsert({
       user_id: userId,
       public_key: toB64(pub),
     });
 
     if (error) {
-      alert('❌ Шаг 2 ОШИБКА БАЗЫ: ' + error.message);
+      console.error('❌ Ошибка сохранения ключа в БД:', error.message);
     } else {
-      alert('✅ Шаг 2: Публичный ключ успешно отправлен в Supabase!');
+      console.log('✅ Публичный ключ успешно сохранен в Supabase');
     }
   } catch (err: any) {
-    alert('❌ КРИТИЧЕСКАЯ ОШИБКА: ' + err.message);
+    console.error('❌ Критическая ошибка initMyKeys:', err.message);
   }
 }
 
-/** Достаём чужой публичный ключ из Supabase */
 async function getPeerPublicKey(peerId: string): Promise<string> {
   const { data, error } = await supabase
     .from('user_keys')
@@ -93,16 +83,11 @@ async function getPeerPublicKey(peerId: string): Promise<string> {
   return data.public_key;
 }
 
-/** ECDH: из моего приватного + его публичного получаем общий 32-байтный ключ */
 function sharedKey(myPrivB64: string, theirPubB64: string): Uint8Array {
   const shared = x25519.getSharedSecret(fromB64(myPrivB64), fromB64(theirPubB64));
   return hkdf(sha256, shared, undefined, 'flux-msg', 32);
 }
 
-/**
- * Зашифровать текст.
- * Возвращает строку "enc:<base64(iv+ciphertext)>" — чтобы отличать от старых сообщений.
- */
 export async function encryptFor(
   myId: string,
   peerId: string,
@@ -124,7 +109,6 @@ export async function encryptFor(
   return 'enc:' + toB64(buf);
 }
 
-/** Расшифровать. Если сообщение старое (без префикса) — вернёт как есть. */
 export async function decryptFrom(
   myId: string,
   peerId: string,
@@ -150,7 +134,6 @@ export async function decryptFrom(
   }
 }
 
-/** Проверка: есть ли у меня ключ на этом устройстве */
 export async function hasMyKeys(userId: string): Promise<boolean> {
   return (await loadPrivKey(userId)) !== null;
 }
