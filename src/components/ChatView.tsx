@@ -124,7 +124,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     
     const { data, error } = await query;
     if (!error && data) {
-      // ✅ РАСШИФРОВКА ПРИ ЗАГРУЗКЕ
+      // ✅ РАСШИФРОВКА ИСТОРИИ
       const decryptedData = await Promise.all(
         data.map(async (msg) => {
           if (msg.content && !msg.content.startsWith('[ПОДАРОК]:')) {
@@ -158,7 +158,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
         if (isCurrentChat || isCurrentGroup) {
           if (payload.eventType === 'INSERT') {
-            // ✅ РАСШИФРОВКА НОВЫХ REALTIME-СООБЩЕНИЙ
+            // ✅ РАСШИФРОВКА НОВЫХ СООБЩЕНИЙ
             const handleNewMessage = async () => {
               let newMsg = payload.new as any;
               if (newMsg.content && !newMsg.content.startsWith('[ПОДАРОК]:')) {
@@ -189,7 +189,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
-  // ✅ ОБНОВЛЕННЫЙ handleSend С ОТЛАДКОЙ
+  // ✅ ОТПРАВКА С ШИФРОВАНИЕМ (без всплывающих окон)
   const handleSend = async () => {
     if (!input.trim() || !user || !canPost) return;
     const text = input;
@@ -201,7 +201,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
          try { 
              encryptedEdit = await encryptFor(user.id, peer.id, text); 
          } catch(e: any) { 
-             alert('Ошибка шифрования при редактировании: ' + e.message); 
+             console.error('Ошибка шифрования при редактировании:', e.message); 
          }
       }
       await supabase.from('messages').update({ content: encryptedEdit }).eq('id', selectedMsg.id);
@@ -210,13 +210,18 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
     let encryptedContent = text;
     
-    // ЛОВИМ ОШИБКУ
+    // ✅ ШИФРУЕМ (если нет ключа собеседника — блокируем отправку)
     if (!group && peer) {
       try {
-        encryptedContent = await encryptFor(user.id, peer.id, text);
+        const result = await encryptFor(user.id, peer.id, text);
+        if (!result.startsWith('enc:')) {
+          console.error('❌ ШИФРОВАНИЕ НЕ СРАБОТАЛО: Вернулся открытый текст.');
+          return; // Блокируем отправку открытого текста
+        }
+        encryptedContent = result;
       } catch (err: any) {
-        console.error('Ошибка шифрования:', err);
-        alert('❌ ШИФРОВАНИЕ НЕ СРАБОТАЛО!\nПричина: ' + err.message);
+        console.error('❌ ОШИБКА ШИФРОВАНИЯ:', err.message);
+        return; // Блокируем отправку, если нет ключа
       }
     }
 
@@ -228,7 +233,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     }).select().single();
 
     if (error) {
-      alert('Ошибка отправки: ' + error.message);
+      console.error('Ошибка отправки: ' + error.message);
       setMessages(prev => prev.filter(m => m.id !== tempId)); 
     } else if (data) {
       setMessages(prev => prev.map(m => m.id === tempId ? { ...data, content: text } : m));
@@ -471,4 +476,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-            }
+                                                   }
