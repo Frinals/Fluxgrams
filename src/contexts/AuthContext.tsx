@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { supabase, Profile } from '@/lib/supabase';
+import { initMyKeys } from '@/lib/crypto'; // ✅ ИМПОРТ ДЛЯ ГЕНЕРАЦИИ КЛЮЧЕЙ
 import type { Session, User } from '@supabase/supabase-js';
 
 interface AuthContextValue {
@@ -14,7 +15,7 @@ interface AuthContextValue {
   resendOtp: (email: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
-  checkUsername: (username: string) => Promise<boolean>; // <-- НОВАЯ ФУНКЦИЯ
+  checkUsername: (username: string) => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -55,6 +56,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = await supabase.from('profiles').select('id').eq('username', cleanUsername).maybeSingle();
     return !data; // true если свободен, false если занят
   };
+
+  // ✅ ДОБАВЛЕНО: Инициализация ключей шифрования при входе пользователя
+  useEffect(() => {
+    if (user?.id) {
+      initMyKeys(user.id).catch((err) => {
+        console.error('Ошибка инициализации ключей E2EE:', err);
+      });
+    }
+  }, [user?.id]);
 
   useEffect(() => {
     let isMounted = true;
