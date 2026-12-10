@@ -1,30 +1,68 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Capacitor } from '@capacitor/core';
+import { Camera, CameraResultType } from '@capacitor/camera';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { encryptFor, decryptFrom } from '@/lib/crypto'; 
 import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon } from '@/components/Icons';
 import GiftAnimation, { GiftType } from './GiftAnimation';
 
-// ✅ ВСТРОЕННАЯ ГАЛЕРЕЯ (СТИЛЬ TELEGRAM)
+// ✅ ВСТРОЕННАЯ ГАЛЕРЕЯ (СТИЛЬ TELEGRAM + НАТИВНЫЙ ВЫБОР)
 function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files: File[], caption: string) => void }) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<{ file: File, url: string, type: string }[]>([]);
   const [caption, setCaption] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const addFiles = (files: File[]) => {
+    const newPreviews = files.map(file => ({
+      file,
+      url: URL.createObjectURL(file),
+      type: file.type.startsWith('video') ? 'video' : 'image'
+    }));
+    setPreviews(prev => [...prev, ...newPreviews]);
+    setSelectedFiles(prev => [...prev, ...files]);
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    if (files.length > 0) {
-      const newPreviews = files.map(file => ({
-        file,
-        url: URL.createObjectURL(file),
-        type: file.type.startsWith('video') ? 'video' : 'image'
-      }));
-      setPreviews(prev => [...prev, ...newPreviews]);
-      setSelectedFiles(prev => [...prev, ...files]);
-    }
+    if (files.length > 0) addFiles(files);
     e.target.value = '';
+  };
+
+  // ✅ ОТКРЫТИЕ НАТИВНОЙ ГАЛЕРЕИ (БЕЗ ШТОРКИ)
+  const openGallery = async () => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        setIsLoading(true);
+        // Вызываем нативный выбор фото (сразу галерея)
+        const result = await Camera.pickImages({
+          quality: 80,
+          limit: 10,
+        });
+
+        if (result.photos && result.photos.length > 0) {
+          const files: File[] = [];
+          for (const photo of result.photos) {
+            // Конвертируем нативный URI в File для отправки
+            const response = await fetch(photo.webPath!);
+            const blob = await response.blob();
+            const file = new File([blob], `image_${Date.now()}.${photo.format}`, { type: `image/${photo.format}` });
+            files.push(file);
+          }
+          addFiles(files);
+        }
+      } catch (error) {
+        console.log('Выбор отменен или ошибка:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    } else {
+      // Если открыто на ПК (браузер) — обычный инпут
+      fileInputRef.current?.click();
+    }
   };
 
   const toggleSelection = (fileToToggle: File) => {
@@ -40,20 +78,23 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999999] bg-black/60 flex flex-col justify-end">
       <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }} className="bg-[#17212b] w-full rounded-t-3xl h-[85vh] flex flex-col overflow-hidden shadow-2xl">
         
-        {/* Шапка галереи */}
         <div className="flex flex-col items-center pt-2 border-b border-white/5 bg-[#17212b]">
           <div className="w-10 h-1 bg-white/20 rounded-full mb-3" />
           <div className="flex justify-between items-center w-full px-4 pb-3">
             <button onClick={onClose} className="p-1 text-gray-400 hover:text-white"><XIcon size={24} /></button>
             <h2 className="text-white font-semibold text-lg">Фото и видео</h2>
-            <button onClick={() => fileInputRef.current?.click()} className="p-1 text-blue-500 hover:text-blue-400"><ImageIcon size={24} /></button>
+            <button onClick={openGallery} className="p-1 text-blue-500 hover:text-blue-400"><ImageIcon size={24} /></button>
           </div>
         </div>
 
-        {/* Сетка файлов */}
         <div className="flex-1 overflow-y-auto bg-[#0e1621]">
-          {previews.length === 0 ? (
-            <div onClick={() => fileInputRef.current?.click()} className="w-full h-full flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 transition-colors">
+          {isLoading ? (
+             <div className="w-full h-full flex flex-col items-center justify-center">
+               <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+               <p className="text-white">Открываем галерею...</p>
+             </div>
+          ) : previews.length === 0 ? (
+            <div onClick={openGallery} className="w-full h-full flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 transition-colors">
               <div className="w-24 h-24 bg-white/5 rounded-full flex items-center justify-center mb-4"><ImageIcon size={48} className="text-gray-400" /></div>
               <p className="text-white font-medium">Открыть галерею телефона</p>
               <p className="text-gray-400 text-sm mt-1">Выберите фото или видео для отправки</p>
@@ -73,14 +114,13 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
                   </div>
                 );
               })}
-              <div onClick={() => fileInputRef.current?.click()} className="aspect-square bg-white/5 flex items-center justify-center cursor-pointer hover:bg-white/10 rounded-md">
+              <div onClick={openGallery} className="aspect-square bg-white/5 flex items-center justify-center cursor-pointer hover:bg-white/10 rounded-md">
                 <span className="text-3xl text-white/50">+</span>
               </div>
             </div>
           )}
         </div>
 
-        {/* Нижняя панель */}
         <div className="bg-[#17212b] border-t border-white/5 pb-safe">
           {selectedFiles.length > 0 ? (
             <div className="p-2 flex items-center gap-2">
@@ -89,8 +129,8 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
             </div>
           ) : (
             <div className="flex justify-around items-center py-3 px-2">
-              <button className="flex flex-col items-center gap-1 text-blue-500"><ImageIcon size={22} /><span className="text-[10px] font-medium">Галерея</span></button>
-              <button onClick={() => fileInputRef.current?.click()} className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg><span className="text-[10px] font-medium">Файл</span></button>
+              <button onClick={openGallery} className="flex flex-col items-center gap-1 text-blue-500"><ImageIcon size={22} /><span className="text-[10px] font-medium">Галерея</span></button>
+              <button onClick={openGallery} className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg><span className="text-[10px] font-medium">Файл</span></button>
               <button className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg><span className="text-[10px] font-medium">Опрос</span></button>
               <button className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span className="text-[10px] font-medium">Место</span></button>
             </div>
@@ -102,7 +142,7 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
   );
 }
 
-// Основной компонент
+// ОСНОВНОЙ КОМПОНЕНТ ЧАТА
 export default function ChatView({ chatId, peer, group, onBack, onCall, onViewProfile }: any) {
   const { user } = useAuth();
   
@@ -110,21 +150,17 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const [input, setInput] = useState('');
   const [selectedMsg, setSelectedMsg] = useState<any | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  
-  // ✅ СТАТУС ПОЛЬЗОВАТЕЛЯ
   const [peerStatus, setPeerStatus] = useState('не в сети');
 
   // Реакции
   const [reactions, setReactions] = useState<Record<string, any[]>>({});
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
 
-  // Подарки
+  // Подарки и медиа
   const [showGiftModal, setShowGiftModal] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [giftType, setGiftType] = useState<GiftType>('heart');
   const [isSendingGift, setIsSendingGift] = useState(false);
-  
-  // Медиа и модалки
   const [showVerifiedModal, setShowVerifiedModal] = useState(false);
   const [viewingMedia, setViewingMedia] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<'image' | 'video' | null>(null);
@@ -137,18 +173,15 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const isCreator = group?.creator_id === user?.id || group?.my_role === 'owner' || group?.my_role === 'creator';
   const canPost = !group || !isChannel || isCreator; 
 
-  // ✅ ЛОГИКА СТАТУСА
+  // ЛОГИКА СТАТУСА
   useEffect(() => {
     if (group || !peer?.last_seen) {
       if (group) setPeerStatus(''); 
       return;
     }
-
     const checkStatus = () => {
       const lastSeenTime = new Date(peer.last_seen).getTime();
-      const now = Date.now();
-      const diffMinutes = (now - lastSeenTime) / 1000 / 60;
-
+      const diffMinutes = (Date.now() - lastSeenTime) / 1000 / 60;
       if (diffMinutes < 5) {
         setPeerStatus('в сети');
       } else {
@@ -156,7 +189,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         setPeerStatus(`был(а) в ${timeStr}`);
       }
     };
-
     checkStatus();
     const interval = setInterval(checkStatus, 60000);
     return () => clearInterval(interval);
@@ -340,20 +372,14 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     await supabase.from('messages').update({ is_deleted: true, content: 'Сообщение удалено', media_url: null }).eq('id', selectedMsg.id);
   };
 
-  // ✅ ОБНОВЛЕННАЯ ОТПРАВКА ПОДАРКОВ С НОВЫМИ ЦЕНАМИ
   const handleSendGift = async () => {
     if (!user || !peer) return;
     setIsSendingGift(true);
     try {
       const { data: profile } = await supabase.from('profiles').select('leaf_balance, display_name').eq('id', user.id).single();
       
-      // Перевод FLC в листики (1 FLC = 100 листиков)
       const prices: Record<GiftType, number> = { 
-        heart: 8, mask: 30, crown: 60, 
-        headphones: 6,   // 0.06 FLC
-        mic: 50,         // 0.5 FLC
-        lightstick: 100, // 1 FLC
-        football: 130    // 1.3 FLC
+        heart: 8, mask: 30, crown: 60, headphones: 6, mic: 50, lightstick: 100, football: 130 
       };
       
       const price = prices[giftType];
@@ -399,7 +425,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* ШАПКА С ДИНАМИЧЕСКИМ СТАТУСОМ */}
       <div className="flex items-center justify-between px-3 py-3 border-b border-white/5 bg-[#0b0b0d]/80 backdrop-blur-xl z-30 sticky top-0">
         <button onClick={onBack} className="p-2 rounded-full active:scale-90 text-white"><BackIcon size={24} /></button>
         
@@ -426,7 +451,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         ) : <div className="w-10" />}
       </div>
 
-      {/* ЛЕНТА СООБЩЕНИЙ */}
       <div className="flex-1 overflow-y-auto p-4 relative" onClick={() => setReactionPickerMsgId(null)}>
         <div className="flex flex-col gap-1 relative z-10">
           <AnimatePresence initial={false}>
@@ -508,7 +532,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         </div>
       </div>
 
-      {/* МЕНЮ ДЕЙСТВИЙ С СООБЩЕНИЕМ */}
       <AnimatePresence>
         {selectedMsg && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
@@ -525,13 +548,12 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* МОДАЛКА ПОДАРКОВ (ОБНОВЛЕННАЯ СЕТКА) */}
+      {/* ПОДАРКИ */}
       <AnimatePresence>
         {showGiftModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
             <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="rounded-3xl p-6 w-full max-w-md liquid-glass text-center" onClick={e => e.stopPropagation()}>
               <h2 className="text-xl font-bold mb-4 text-white">Магазин подарков</h2>
-              
               <div className="grid grid-cols-4 gap-2 mb-6 max-h-[40vh] overflow-y-auto p-1">
                 {[
                   { id: 'heart', label: 'Сердце', price: 8, color: 'green' },
@@ -542,20 +564,13 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
                   { id: 'lightstick', label: 'Палочка', price: 100, color: 'blue' },
                   { id: 'football', label: 'Мяч', price: 130, color: 'blue' }
                 ].map(g => (
-                  <div 
-                    key={g.id} 
-                    onClick={() => setGiftType(g.id as GiftType)} 
-                    className={`p-2 rounded-2xl cursor-pointer border-2 flex flex-col items-center justify-between transition-all ${giftType === g.id ? 'border-blue-500 bg-blue-500/10' : 'border-transparent hover:bg-white/5'}`}
-                  >
-                    <div className="w-16 h-16 flex items-center justify-center">
-                      <GiftAnimation type={g.id as GiftType} size={60} />
-                    </div>
+                  <div key={g.id} onClick={() => setGiftType(g.id as GiftType)} className={`p-2 rounded-2xl cursor-pointer border-2 flex flex-col items-center justify-between transition-all ${giftType === g.id ? 'border-blue-500 bg-blue-500/10' : 'border-transparent hover:bg-white/5'}`}>
+                    <div className="w-16 h-16 flex items-center justify-center"><GiftAnimation type={g.id as GiftType} size={60} /></div>
                     <p className="text-[10px] font-bold mt-1 text-white text-center leading-tight">{g.label}</p>
                     <p className={`text-[10px] font-bold ${g.color === 'blue' ? 'text-blue-400' : 'text-green-400'}`}>{g.price} {g.color === 'blue' ? 'FLC' : '🍃'}</p>
                   </div>
                 ))}
               </div>
-
               <input type="text" value={giftMessage} onChange={e => setGiftMessage(e.target.value)} placeholder="Текст к подарку..." className="w-full p-3 rounded-xl outline-none liquid-glass mb-4 text-sm text-white" />
               <button onClick={handleSendGift} disabled={isSendingGift} className="w-full py-3 rounded-xl font-bold text-white bg-blue-500 disabled:opacity-50 transition-all active:scale-95">
                 {isSendingGift ? 'Отправка...' : `Подарить за ${({ heart: 8, mask: 30, crown: 60, headphones: 6, mic: 50, lightstick: 100, football: 130 } as Record<GiftType, number>)[giftType] || 0} 🍃`}
@@ -565,7 +580,6 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* ПОЛЕ ВВОДА */}
       <div className="p-3 pb-safe bg-[#0b0b0d]/90 backdrop-blur-xl border-t border-white/5">
         {canPost ? (
           <div className="flex items-end gap-2 bg-white/5 rounded-3xl p-1.5 border border-white/10 focus-within:border-blue-500/50 transition-colors">
@@ -596,4 +610,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-                }
+                                         }
