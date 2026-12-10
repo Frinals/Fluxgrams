@@ -6,7 +6,12 @@ import { resolve } from 'path'
 export default defineConfig({
   plugins: [react()],
   
-  // Умные пути: для ветки dev - /dev/, для main - корень
+  // ✅ ДОБАВЛЕНО: Фикс для simple-peer (WebRTC), чтобы при звонке не вылетал черный экран
+  define: {
+    global: 'window',
+  },
+  
+  // Умные пути: для ветки dev - /dev/, для main - корень (оставлено без изменений)
   base: process.env.GITHUB_REF === 'refs/heads/dev' ? '/Fluxgrams/dev/' : '/Fluxgrams/',
   
   resolve: {
@@ -26,4 +31,3 @@ export default defineConfig({
     }
   },
 })
- 
