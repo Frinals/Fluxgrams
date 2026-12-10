@@ -45,9 +45,8 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
         className="bg-[#17212b] w-full rounded-t-3xl h-[85vh] flex flex-col overflow-hidden shadow-2xl"
       >
-        {/* ШАПКА ПАНЕЛИ */}
         <div className="flex flex-col items-center pt-2 border-b border-white/5 bg-[#17212b]">
-          <div className="w-10 h-1 bg-white/20 rounded-full mb-3" /> {/* Полоска для свайпа */}
+          <div className="w-10 h-1 bg-white/20 rounded-full mb-3" />
           <div className="flex justify-between items-center w-full px-4 pb-3">
             <button onClick={onClose} className="p-1 text-gray-400 hover:text-white"><XIcon size={24} /></button>
             <h2 className="text-white font-semibold text-lg">Фото и видео</h2>
@@ -57,16 +56,10 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
           </div>
         </div>
 
-        {/* СЕТКА С ФОТО */}
         <div className="flex-1 overflow-y-auto bg-[#0e1621]">
           {previews.length === 0 ? (
-            <div 
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full h-full flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 transition-colors"
-            >
-              <div className="w-24 h-24 bg-white/5 rounded-full flex items-center justify-center mb-4">
-                <ImageIcon size={48} className="text-gray-400" />
-              </div>
+            <div onClick={() => fileInputRef.current?.click()} className="w-full h-full flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 transition-colors">
+              <div className="w-24 h-24 bg-white/5 rounded-full flex items-center justify-center mb-4"><ImageIcon size={48} className="text-gray-400" /></div>
               <p className="text-white font-medium">Открыть галерею телефона</p>
               <p className="text-gray-400 text-sm mt-1">Выберите фото или видео для отправки</p>
             </div>
@@ -75,95 +68,45 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
               {previews.map((preview, idx) => {
                 const isSelected = selectedFiles.includes(preview.file);
                 const selectionIndex = selectedFiles.indexOf(preview.file) + 1;
-                
                 return (
-                  <div 
-                    key={idx} 
-                    onClick={() => toggleSelection(preview.file)}
-                    className="relative aspect-square bg-black cursor-pointer overflow-hidden rounded-md"
-                  >
-                    {preview.type === 'video' ? (
-                      <video src={preview.url} className="w-full h-full object-cover" />
-                    ) : (
-                      <img src={preview.url} className="w-full h-full object-cover" />
-                    )}
-                    
-                    {/* Затемнение при выборе */}
+                  <div key={idx} onClick={() => toggleSelection(preview.file)} className="relative aspect-square bg-black cursor-pointer overflow-hidden rounded-md">
+                    {preview.type === 'video' ? <video src={preview.url} className="w-full h-full object-cover" /> : <img src={preview.url} className="w-full h-full object-cover" />}
                     {isSelected && <div className="absolute inset-0 bg-blue-500/30 border-2 border-blue-500 rounded-md" />}
-                    
-                    {/* Кружок выбора */}
                     <div className={`absolute top-2 right-2 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-blue-500 border-blue-500' : 'border-white/50 bg-black/20'}`}>
                       {isSelected && <span className="text-white text-xs font-bold">{selectionIndex}</span>}
                     </div>
-
-                    {/* Длительность видео */}
-                    {preview.type === 'video' && (
-                      <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded">
-                        0:00
-                      </div>
-                    )}
                   </div>
                 );
               })}
-              
-              {/* Кнопка "Добавить еще" */}
-              <div 
-                onClick={() => fileInputRef.current?.click()}
-                className="aspect-square bg-white/5 flex items-center justify-center cursor-pointer hover:bg-white/10 rounded-md"
-              >
+              <div onClick={() => fileInputRef.current?.click()} className="aspect-square bg-white/5 flex items-center justify-center cursor-pointer hover:bg-white/10 rounded-md">
                 <span className="text-3xl text-white/50">+</span>
               </div>
             </div>
           )}
         </div>
 
-        {/* НИЖНЯЯ ПАНЕЛЬ С ВКЛАДКАМИ */}
         <div className="bg-[#17212b] border-t border-white/5 pb-safe">
           {selectedFiles.length > 0 ? (
             <div className="p-2 flex items-center gap-2">
-              <input 
-                type="text" 
-                value={caption} 
-                onChange={e => setCaption(e.target.value)} 
-                placeholder="Добавить подпись..." 
-                className="flex-1 bg-black/30 text-white px-4 py-3 rounded-xl outline-none text-sm border border-white/5 focus:border-blue-500 transition-colors" 
-              />
-              <button 
-                onClick={() => onSend(selectedFiles, caption)} 
-                className="p-3 bg-blue-500 rounded-xl text-white shadow-lg shadow-blue-500/30 active:scale-95 transition-transform"
-              >
-                <SendIcon size={20} />
-              </button>
+              <input type="text" value={caption} onChange={e => setCaption(e.target.value)} placeholder="Добавить подпись..." className="flex-1 bg-black/30 text-white px-4 py-3 rounded-xl outline-none text-sm border border-white/5 focus:border-blue-500 transition-colors" />
+              <button onClick={() => onSend(selectedFiles, caption)} className="p-3 bg-blue-500 rounded-xl text-white shadow-lg shadow-blue-500/30 active:scale-95 transition-transform"><SendIcon size={20} /></button>
             </div>
           ) : (
             <div className="flex justify-around items-center py-3 px-2">
-              <button className="flex flex-col items-center gap-1 text-blue-500">
-                <ImageIcon size={22} />
-                <span className="text-[10px] font-medium">Галерея</span>
-              </button>
-              <button onClick={() => fileInputRef.current?.click()} className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
-                <span className="text-[10px] font-medium">Файл</span>
-              </button>
-              <button className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
-                <span className="text-[10px] font-medium">Опрос</span>
-              </button>
-              <button className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                <span className="text-[10px] font-medium">Место</span>
-              </button>
+              <button className="flex flex-col items-center gap-1 text-blue-500"><ImageIcon size={22} /><span className="text-[10px] font-medium">Галерея</span></button>
+              <button onClick={() => fileInputRef.current?.click()} className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg><span className="text-[10px] font-medium">Файл</span></button>
+              <button className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg><span className="text-[10px] font-medium">Опрос</span></button>
+              <button className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span className="text-[10px] font-medium">Место</span></button>
             </div>
           )}
         </div>
-
         <input type="file" ref={fileInputRef} hidden accept="image/*,video/*" multiple onChange={handleFileChange} />
       </motion.div>
     </motion.div>
   );
 }
 
-// Основной компонент чата
+// Основной компонент
 export default function ChatView({ chatId, peer, group, onBack, onCall, onViewProfile }: any) {
   const { user } = useAuth();
   
@@ -172,6 +115,9 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const [selectedMsg, setSelectedMsg] = useState<any | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   
+  // ✅ СТЕЙТ ДЛЯ СТАТУСА "В СЕТИ"
+  const [peerStatus, setPeerStatus] = useState('не в сети');
+
   const [reactions, setReactions] = useState<Record<string, any[]>>({});
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
 
@@ -191,6 +137,31 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const isChannel = group?.type === 'channel';
   const isCreator = group?.creator_id === user?.id || group?.my_role === 'owner' || group?.my_role === 'creator';
   const canPost = !group || !isChannel || isCreator; 
+
+  // ✅ ЛОГИКА ОПРЕДЕЛЕНИЯ СТАТУСА (В сети / Был(а) в ...)
+  useEffect(() => {
+    if (group || !peer?.last_seen) {
+      if (group) setPeerStatus(''); 
+      return;
+    }
+
+    const checkStatus = () => {
+      const lastSeenTime = new Date(peer.last_seen).getTime();
+      const now = Date.now();
+      const diffMinutes = (now - lastSeenTime) / 1000 / 60;
+
+      if (diffMinutes < 5) {
+        setPeerStatus('в сети');
+      } else {
+        const timeStr = new Date(peer.last_seen).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        setPeerStatus(`был(а) в ${timeStr}`);
+      }
+    };
+
+    checkStatus();
+    const interval = setInterval(checkStatus, 60000); // Обновляем каждую минуту
+    return () => clearInterval(interval);
+  }, [peer, group]);
 
   const markAsRead = useCallback(async () => {
     if (!user) return;
@@ -417,23 +388,35 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
+      {/* ОБНОВЛЕННАЯ ШАПКА СО СТАТУСОМ */}
       <div className="flex items-center justify-between px-3 py-3 border-b border-white/5 bg-[#0b0b0d]/80 backdrop-blur-xl z-30 sticky top-0">
         <button onClick={onBack} className="p-2 rounded-full active:scale-90 text-white"><BackIcon size={24} /></button>
+        
         <div onClick={() => onViewProfile(group ? group.id : peer?.id, !!group)} className="flex flex-col items-center cursor-pointer">
           <div className="w-10 h-10 rounded-full overflow-hidden mb-1 bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-md">
             {(group ? group.avatar_url : peer?.avatar_url) ? <img src={group ? group.avatar_url : peer.avatar_url} className="w-full h-full object-cover" /> : (group ? group.name?.[0] : peer?.display_name?.[0] || 'U')}
           </div>
+          
           <div className="flex items-center gap-1">
             <p className="font-semibold text-[14px] leading-tight text-white">{group ? group.name : peer?.display_name}</p>
             {peer?.badge_type && peer.badge_type !== 'none' && <VerifiedIcon size={14} type={peer.badge_type} />}
           </div>
+          
+          {/* ✅ РЕАЛЬНЫЙ СТАТУС */}
+          {!group && (
+            <p className={`text-[10px] font-medium ${peerStatus === 'в сети' ? 'text-green-500' : 'text-gray-400'}`}>
+              {peerStatus}
+            </p>
+          )}
           {isChannel && <p className="text-[10px] text-gray-400">Канал</p>}
         </div>
+
         {!group && peer?.id !== user?.id ? (
           <button onClick={() => onCall(peer)} className="p-2 rounded-full active:scale-90 text-blue-500"><PhoneIcon size={22} /></button>
         ) : <div className="w-10" />}
       </div>
 
+      {/* СПИСОК СООБЩЕНИЙ */}
       <div className="flex-1 overflow-y-auto p-4 relative" onClick={() => setReactionPickerMsgId(null)}>
         <div className="flex flex-col gap-1 relative z-10">
           <AnimatePresence initial={false}>
@@ -515,6 +498,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         </div>
       </div>
 
+      {/* МЕНЮ ДЕЙСТВИЙ С СООБЩЕНИЕМ */}
       <AnimatePresence>
         {selectedMsg && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
@@ -531,6 +515,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
+      {/* ПОДАРКИ */}
       <AnimatePresence>
         {showGiftModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
@@ -557,6 +542,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
+      {/* ПОЛЕ ВВОДА */}
       <div className="p-3 pb-safe bg-[#0b0b0d]/90 backdrop-blur-xl border-t border-white/5">
         {canPost ? (
           <div className="flex items-end gap-2 bg-white/5 rounded-3xl p-1.5 border border-white/10 focus-within:border-blue-500/50 transition-colors">
@@ -587,4 +573,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-      }
+              }
