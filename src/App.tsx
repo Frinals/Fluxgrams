@@ -5,14 +5,15 @@ import { ThemeProvider } from '@/contexts/ThemeContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { supabase } from '@/lib/supabase';
 
-// Легкие компоненты грузим сразу
+// Легкие компоненты
 import AuthScreen from '@/components/AuthScreen';
 import WelcomeScreen from '@/components/WelcomeScreen';
 import BottomNav, { Tab } from '@/components/BottomNav';
 import ChatList from '@/components/ChatList';
 import ChatView from '@/components/ChatView';
+import TermsScreen from '@/components/TermsScreen'; // ✅ ПРАВИЛА
 
-// Тяжелые компоненты (грузятся лениво для скорости)
+// Тяжелые компоненты (lazy)
 const SettingsView = lazy(() => import('@/components/SettingsView'));
 const UserProfileModal = lazy(() => import('@/components/UserProfileModal'));
 const FeedView = lazy(() => import('@/components/FeedView'));
@@ -55,6 +56,12 @@ function MessengerApp() {
   const [viewingGroupId, setViewingGroupId] = useState<string | null>(null);
   const [showWelcome, setShowWelcome] = useState(true);
   const [showSearch, setShowSearch] = useState(false);
+  
+  // ✅ Стейты для правил
+  const [hasAcceptedTerms, setHasAcceptedTerms] = useState(() => {
+    return localStorage.getItem('flux_terms_accepted') === 'true';
+  });
+  const [showTermsModal, setShowTermsModal] = useState(false);
 
   const [showPostModal, setShowPostModal] = useState(false);
   const [postText, setPostText] = useState('');
@@ -69,19 +76,13 @@ function MessengerApp() {
     let cancelled = false;
     (async () => {
       try {
-        const { data: channel } = await supabase
-          .from('groups')
-          .select('id')
-          .eq('username', 'flux_official')
-          .maybeSingle();
+        const { data: channel } = await supabase.from('groups').select('id').eq('username', 'flux_official').maybeSingle();
         if (!channel || cancelled) return;
         await supabase.from('group_members').upsert(
           { group_id: channel.id, user_id: user.id, role: 'member' },
           { onConflict: 'group_id,user_id', ignoreDuplicates: true }
         );
-      } catch (e) {
-        console.warn('auto-join flux_official failed:', e);
-      }
+      } catch (e) {}
     })();
     return () => { cancelled = true; };
   }, [user?.id]);
@@ -105,8 +106,6 @@ function MessengerApp() {
   }, []);
 
   useNotifications();
-  
-  // ✅ ХУК ЗВОНКОВ (ОБНОВЛЕННЫЙ)
   const { callState, remotePeer, isMuted, startCall, acceptCall, endCall, toggleMute } = useCall();
 
   const ringtoneRef = useRef<HTMLAudioElement>(null);
@@ -127,22 +126,11 @@ function MessengerApp() {
   const handleSearchOpen = useCallback((id: string) => {
     void (async () => {
       try {
-        const { data: group } = await supabase
-          .from('groups').select('*').eq('id', id).maybeSingle();
-        if (group) {
-          setOpenChat({ chatId: null, peer: null, group });
-          setShowSearch(false);
-          return;
-        }
-        const { data: profile } = await supabase
-          .from('profiles').select('*').eq('id', id).maybeSingle();
-        if (profile) {
-          setOpenChat({ chatId: null, peer: profile, group: null });
-          setShowSearch(false);
-        }
-      } catch (err) {
-        console.error('Failed to open from search:', err);
-      }
+        const { data: group } = await supabase.from('groups').select('*').eq('id', id).maybeSingle();
+        if (group) { setOpenChat({ chatId: null, peer: null, group }); setShowSearch(false); return; }
+        const { data: profile } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
+        if (profile) { setOpenChat({ chatId: null, peer: profile, group: null }); setShowSearch(false); }
+      } catch (err) {}
     })();
   }, []);
 
@@ -158,10 +146,13 @@ function MessengerApp() {
 
   if (loading) return <PageLoader />;
 
+  // ✅ БЛОКИРУЮЩИЙ ЭКРАН ПРАВИЛ
+  if (!hasAcceptedTerms) {
+    return <TermsScreen onAccept={() => setHasAcceptedTerms(true)} />;
+  }
+
   if (!user || needsEmailVerification) {
-    if (showWelcome) {
-      return <WelcomeScreen onFinish={() => setShowWelcome(false)} />;
-    }
+    if (showWelcome) return <WelcomeScreen onFinish={() => setShowWelcome(false)} />;
     return <AuthScreen />;
   }
 
@@ -177,15 +168,11 @@ function MessengerApp() {
 
       <audio ref={ringtoneRef} src="https://actions.google.com/sounds/v1/alarms/phone_alerts_and_ringtones.ogg" loop className="hidden" />
 
-      {/* БАННЕР ВХОДЯЩЕГО ЗВОНКА */}
+      {/* ВХОДЯЩИЙ ЗВОНОК */}
       <Suspense fallback={null}>
         <AnimatePresence>
           {callState === 'incoming' && (
-            <motion.div
-              key="incoming-call"
-              initial={{ y: -100 }} animate={{ y: 0 }} exit={{ y: -100 }}
-              className="fixed top-4 left-4 right-4 z-[99999] rounded-3xl p-4 shadow-2xl flex items-center justify-between liquid-glass"
-            >
+            <motion.div key="incoming-call" initial={{ y: -100 }} animate={{ y: 0 }} exit={{ y: -100 }} className="fixed top-4 left-4 right-4 z-[99999] rounded-3xl p-4 shadow-2xl flex items-center justify-between liquid-glass">
                <div className="flex items-center gap-3">
                  <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold text-xl overflow-hidden">
                    {remotePeer?.avatar_url ? <img src={remotePeer.avatar_url} className="w-full h-full object-cover" /> : (remotePeer?.display_name || 'U')[0]}
@@ -204,52 +191,37 @@ function MessengerApp() {
         </AnimatePresence>
       </Suspense>
 
-      {/* ПОЛНОЭКРАННЫЙ ЗВОНОК */}
+      {/* АКТИВНЫЙ ЗВОНОК */}
       <Suspense fallback={null}>
         <AnimatePresence>
           {(callState === 'calling' || callState === 'active') && (
-            <CallScreen
-              key="call-screen"
-              callState={callState} 
-              peer={remotePeer} 
-              isMuted={isMuted} 
-              toggleMute={toggleMute} 
-              endCall={endCall}
-            />
+            <CallScreen key="call-screen" callState={callState} peer={remotePeer} isMuted={isMuted} toggleMute={toggleMute} endCall={endCall} />
           )}
         </AnimatePresence>
       </Suspense>
 
+      {/* ОСНОВНОЙ ЭКРАН */}
       <div className="flex-1 relative overflow-hidden">
         <Suspense fallback={<PageLoader />}>
           <ErrorBoundary>
             {showSearch ? (
-              <SearchView
-                onOpenChat={handleSearchOpen}
-                onClose={() => setShowSearch(false)}
-              />
+              <SearchView onOpenChat={handleSearchOpen} onClose={() => setShowSearch(false)} />
             ) : openChat ? (
               <ChatView
                 chatId={openChat.chatId}
                 peer={openChat.peer}
                 group={openChat.group}
                 onBack={() => setOpenChat(null)}
-                // ✅ ЗАЩИТА ОТ ВЫЛЕТА ПРИ КЛИКЕ НА ЗВОНОК В КАНАЛЕ
-                onCall={
-                  openChat.peer
-                    ? () => startCall(openChat.peer)
-                    : () => { /* в канале звонков нет */ }
-                }
+                onCall={openChat.peer ? () => startCall(openChat.peer) : () => {}}
                 onViewProfile={handleViewProfile}
               />
             ) : (
               <>
-                {activeTab === 'chats' && (
-                  <ChatList onOpenChat={handleOpenChat} onViewProfile={handleViewProfile} />
-                )}
+                {activeTab === 'chats' && <ChatList onOpenChat={handleOpenChat} onViewProfile={handleViewProfile} />}
                 {activeTab === 'calls' && <CallsView />}
                 {activeTab === 'feed' && <FeedView onViewProfile={handleViewProfile} />}
-                {activeTab === 'settings' && <SettingsView onViewProfile={handleViewProfile} />}
+                {/* ✅ ПЕРЕДАЕМ ОТКРЫТИЕ ПРАВИЛ В НАСТРОЙКИ */}
+                {activeTab === 'settings' && <SettingsView onViewProfile={handleViewProfile} onOpenTerms={() => setShowTermsModal(true)} />}
               </>
             )}
           </ErrorBoundary>
@@ -257,14 +229,7 @@ function MessengerApp() {
       </div>
 
       {activeTab === 'chats' && !openChat && !showSearch && (
-        <motion.button
-          key="search-fab"
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          onClick={() => setShowSearch(true)}
-          className="fixed left-4 bottom-24 z-40 w-11 h-11 rounded-full bg-white/10 backdrop-blur-lg border border-white/20 text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform"
-          aria-label="Поиск"
-        >
+        <motion.button key="search-fab" initial={{ scale: 0 }} animate={{ scale: 1 }} onClick={() => setShowSearch(true)} className="fixed left-4 bottom-24 z-40 w-11 h-11 rounded-full bg-white/10 backdrop-blur-lg border border-white/20 text-white shadow-lg flex items-center justify-center active:scale-90 transition-transform" aria-label="Поиск">
           <SearchFabIcon />
         </motion.button>
       )}
@@ -276,51 +241,29 @@ function MessengerApp() {
       <Suspense fallback={null}>
         <AnimatePresence>
           {viewingProfileId && (
-            <UserProfileModal
-              key={`profile-${viewingProfileId}`}
-              profileId={viewingProfileId}
-              onClose={() => setViewingProfileId(null)}
-            />
+            <UserProfileModal key={`profile-${viewingProfileId}`} profileId={viewingProfileId} onClose={() => setViewingProfileId(null)} />
           )}
           {viewingGroupId && (
-            <GroupProfileModal
-              key={`group-${viewingGroupId}`}
-              groupId={viewingGroupId}
-              onClose={() => setViewingGroupId(null)}
-              onOpenChat={handleOpenChat}
-              onViewProfile={handleViewProfile}
-            />
+            <GroupProfileModal key={`group-${viewingGroupId}`} groupId={viewingGroupId} onClose={() => setViewingGroupId(null)} onOpenChat={handleOpenChat} onViewProfile={handleViewProfile} />
           )}
         </AnimatePresence>
       </Suspense>
 
+      {/* ✅ МОДАЛКА ПРАВИЛ ИЗ НАСТРОЕК */}
+      {showTermsModal && (
+        <TermsScreen isModal={true} onClose={() => setShowTermsModal(false)} />
+      )}
+
+      {/* МОДАЛКА ПОСТА */}
       <AnimatePresence>
         {showPostModal && (
-          <motion.div
-            key="post-modal"
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm"
-            onClick={() => setShowPostModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }}
-              className="rounded-3xl p-5 w-full max-w-md liquid-glass"
-              onClick={e => e.stopPropagation()}
-            >
+          <motion.div key="post-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setShowPostModal(false)}>
+            <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9, y: 20 }} className="rounded-3xl p-5 w-full max-w-md liquid-glass" onClick={e => e.stopPropagation()}>
               <h2 className="font-bold text-xl mb-4 text-white">Новый пост</h2>
-              <textarea
-                value={postText}
-                onChange={e => setPostText(e.target.value)}
-                placeholder="О чем думаешь?"
-                className="w-full h-32 p-4 rounded-2xl outline-none border text-[16px] bg-black/20 text-white border-white/10 focus:border-blue-500 transition-colors"
-              />
+              <textarea value={postText} onChange={e => setPostText(e.target.value)} placeholder="О чем думаешь?" className="w-full h-32 p-4 rounded-2xl outline-none border text-[16px] bg-black/20 text-white border-white/10 focus:border-blue-500 transition-colors" />
               <div className="flex gap-3 mt-4">
                 <button onClick={() => setShowPostModal(false)} className="flex-1 py-3 rounded-2xl font-semibold bg-white/10 text-white active:scale-95 transition-transform">Отмена</button>
-                <button
-                  onClick={handleCreatePost}
-                  disabled={isPosting || !postText.trim()}
-                  className="flex-1 py-3 rounded-2xl font-semibold text-white disabled:opacity-50 bg-blue-500 active:scale-95 transition-transform"
-                >
+                <button onClick={handleCreatePost} disabled={isPosting || !postText.trim()} className="flex-1 py-3 rounded-2xl font-semibold text-white disabled:opacity-50 bg-blue-500 active:scale-95 transition-transform">
                   {isPosting ? 'Публикация...' : 'Опубликовать'}
                 </button>
               </div>
@@ -343,4 +286,3 @@ export default function App() {
     </ThemeProvider>
   );
 }
- 
