@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { 
   BackIcon, ImageIcon, PlayIcon, VerifiedIcon, LockIcon, BellIcon, 
   LeafIcon, MusicIcon, ChevronRightIcon, PaletteIcon, EditIcon, GiftIcon,
-  ChatIcon, BookmarkIcon, UserIcon, StarIcon, CheckIcon
+  ChatIcon, BookmarkIcon, UserIcon, StarIcon
 } from '@/components/Icons';
 import { motion, AnimatePresence } from 'framer-motion';
 import GiftAnimation from './GiftAnimation';
@@ -13,7 +13,6 @@ import FlcCard from './FlcCard';
 
 type SubPage = 'main' | 'edit_profile' | 'appearance' | 'privacy' | 'notifications' | 'currency' | 'studio' | 'gifts' | 'cards' | 'language' | 'terms';
 
-// ✅ СЛОВАРИ ДЛЯ ПЕРЕВОДА (Только интерфейс, чаты не трогаем)
 const translations = {
   ru: {
     settings: 'Настройки', editProfile: 'Редактировать профиль', descEditProfile: 'Имя, био, аватар',
@@ -54,23 +53,19 @@ export default function SettingsView({ onViewProfile }: any) {
   const [subPage, setSubPage] = useState<SubPage>('main');
   const [lang, setLang] = useState<'ru' | 'en' | 'uk'>('ru'); 
   
-  // Стейты профиля
   const [editName, setEditName] = useState('');
   const [editUsername, setEditUsername] = useState('');
   const [editBio, setEditBio] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   
-  // Стейты для FLC
   const [flcTheme, setFlcTheme] = useState('default');
   const [isEditingFlcText, setIsEditingFlcText] = useState(false);
   const [editFlcText, setEditFlcText] = useState('');
 
-  // Модалки
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorText, setErrorText] = useState('');
   const [showVerifiedModal, setShowVerifiedModal] = useState(false);
 
-  // Стейты для Студии
   const [songTitle, setSongTitle] = useState('');
   const [songArtist, setSongArtist] = useState('');
   const [songLyrics, setSongLyrics] = useState('');
@@ -78,7 +73,6 @@ export default function SettingsView({ onViewProfile }: any) {
   const [songBanner, setSongBanner] = useState<string | null>(null);
   const [isUploadingStudio, setIsUploadingStudio] = useState(false);
 
-  // Стейты для Подарков
   const [receivedGifts, setReceivedGifts] = useState<any[]>([]);
   const [selectedGift, setSelectedGift] = useState<any>(null);
 
@@ -88,7 +82,7 @@ export default function SettingsView({ onViewProfile }: any) {
   const studioCoverRef = useRef<HTMLInputElement>(null);
   const studioBannerRef = useRef<HTMLInputElement>(null);
 
-  const t = translations[lang]; // Хелпер для перевода
+  const t = translations[lang];
 
   useEffect(() => {
     if (profile) {
@@ -196,7 +190,6 @@ export default function SettingsView({ onViewProfile }: any) {
     }
   };
 
-  // Обновленный список настроек (используем иконки из твоего Icons.tsx)
   const settingsGroups = [
     {
       title: t.account,
@@ -211,7 +204,7 @@ export default function SettingsView({ onViewProfile }: any) {
       title: t.app,
       items: [
         { key: 'appearance', icon: PaletteIcon, label: t.appearance, desc: t.descAppearance },
-        { key: 'language', icon: ChatIcon, label: t.language, desc: t.descLanguage }, // Используем ChatIcon
+        { key: 'language', icon: ChatIcon, label: t.language, desc: t.descLanguage },
         { key: 'privacy', icon: LockIcon, label: t.privacy, desc: t.descPrivacy },
         { key: 'notifications', icon: BellIcon, label: t.notifications, desc: t.descNotifications },
       ]
@@ -219,12 +212,11 @@ export default function SettingsView({ onViewProfile }: any) {
     {
       title: t.other,
       items: [
-        { key: 'terms', icon: BookmarkIcon, label: t.terms, desc: t.descTerms }, // Используем BookmarkIcon
+        { key: 'terms', icon: BookmarkIcon, label: t.terms, desc: t.descTerms },
       ]
     }
   ];
 
-  // Универсальная шапка для подстраниц
   const SubPageHeader = ({ title, onBack }: { title: string, onBack: () => void }) => (
     <div className="flex items-center gap-3 p-4 sticky top-0 z-50 backdrop-blur-xl bg-[#0b0b0d]/90 border-b border-white/5">
       <button onClick={onBack} className="p-2 rounded-full active:scale-90" style={{ color: 'var(--app-text)' }}>
@@ -237,7 +229,6 @@ export default function SettingsView({ onViewProfile }: any) {
   return (
     <div className="flex flex-col h-full overflow-y-auto relative pb-32" style={{ background: 'var(--app-bg)' }}>
       
-      {/* Модалки */}
       <AnimatePresence>
         {showErrorModal && (
           <div className="fixed inset-0 z-[99999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm">
@@ -249,11 +240,9 @@ export default function SettingsView({ onViewProfile }: any) {
         )}
       </AnimatePresence>
 
-      {/* ГЛАВНАЯ СТРАНИЦА НАСТРОЕК */}
       {subPage === 'main' && (
         <div className="animate-in fade-in duration-300">
           
-          {/* Шапка профиля */}
           <div className="relative w-full h-44 cursor-pointer group" onClick={() => bannerInputRef.current?.click()}>
              {profile?.banner_url ? <img src={profile.banner_url} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-gradient-to-r from-blue-900 to-purple-900" />}
              <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"><ImageIcon size={32} className="text-white/70" /></div>
@@ -282,14 +271,12 @@ export default function SettingsView({ onViewProfile }: any) {
               <p className="text-sm text-center px-4" style={{ color: 'var(--app-text)' }}>{profile?.bio || t.bioEmpty}</p>
             </div>
 
-            {/* МИНИ-КАРТА FLC */}
             <div className="w-full max-w-md mt-6 relative px-2">
                <div onClick={() => setSubPage('cards')} className="cursor-pointer transition-transform hover:scale-[1.02] active:scale-95">
                  <FlcCard profile={profile} />
                </div>
             </div>
 
-            {/* БАЛАНС ЛИСТИКОВ */}
             <div className="w-full max-w-md mt-4 p-4 rounded-3xl liquid-glass flex items-center justify-between shadow-lg">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl bg-green-500/10 text-green-500">🍃</div>
@@ -298,10 +285,11 @@ export default function SettingsView({ onViewProfile }: any) {
                   <p className="font-bold text-2xl" style={{ color: 'var(--app-text)' }}>{(profile as any)?.leaf_balance || 0}</p>
                 </div>
               </div>
-              <button onClick={() => setSubPage('currency')} className="w-10 h-10 rounded-full bg-green-500/20 text-green-500 flex items-center justify-center active:scale-95 transition-transform"><PlusIcon size={20} /></button>
+              <button onClick={() => setSubPage('currency')} className="w-10 h-10 rounded-full bg-green-500/20 text-green-500 flex items-center justify-center active:scale-95 transition-transform">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              </button>
             </div>
 
-            {/* СПИСКИ НАСТРОЕК */}
             <div className="w-full max-w-md mt-6 space-y-6 pb-6">
               {settingsGroups.map((group, idx) => (
                 <div key={idx}>
@@ -335,7 +323,6 @@ export default function SettingsView({ onViewProfile }: any) {
         </div>
       )}
 
-      {/* РАЗДЕЛ "МОИ КАРТЫ" */}
       {subPage === 'cards' && (
         <div className="animate-in slide-in-from-right duration-300">
           <SubPageHeader title={t.cards} onBack={() => setSubPage('main')} />
@@ -360,7 +347,12 @@ export default function SettingsView({ onViewProfile }: any) {
                      className={`relative w-14 h-14 rounded-full border-2 transition-all flex items-center justify-center ${flcTheme === t.id ? 'border-white scale-110 shadow-xl' : 'border-transparent opacity-60 hover:opacity-100'}`}
                      style={{ background: t.bg }}
                    >
-                     {flcTheme === t.id && <CheckIcon size={20} className="text-white drop-shadow-md" />}
+                     {/* ✅ ВСТРОЕННАЯ ГАЛОЧКА ВМЕСТО CheckIcon */}
+                     {flcTheme === t.id && (
+                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                         <polyline points="20 6 9 17 4 12"></polyline>
+                       </svg>
+                     )}
                    </button>
                  ))}
                </div>
@@ -386,7 +378,6 @@ export default function SettingsView({ onViewProfile }: any) {
         </div>
       )}
 
-      {/* РАЗДЕЛ "ЯЗЫК" (Используем ChatIcon и StarIcon для выбора) */}
       {subPage === 'language' && (
         <div className="animate-in slide-in-from-right duration-300">
           <SubPageHeader title={t.language} onBack={() => setSubPage('main')} />
@@ -406,7 +397,7 @@ export default function SettingsView({ onViewProfile }: any) {
                     <span className="text-2xl">{l.icon}</span>
                     <span className="font-semibold text-[16px]" style={{ color: 'var(--app-text)' }}>{l.label}</span>
                   </div>
-                  {lang === l.id && <StarIcon size={22} className="text-blue-500" />}
+                  {lang === l.id && <StarIcon size={22} color="var(--app-accent)" />}
                 </button>
               ))}
             </div>
@@ -417,7 +408,6 @@ export default function SettingsView({ onViewProfile }: any) {
         </div>
       )}
 
-      {/* РАЗДЕЛ "ПРАВИЛА И СОГЛАШЕНИЕ" (Используем LockIcon) */}
       {subPage === 'terms' && (
         <div className="animate-in slide-in-from-right duration-300">
           <SubPageHeader title={t.terms} onBack={() => setSubPage('main')} />
@@ -439,8 +429,6 @@ export default function SettingsView({ onViewProfile }: any) {
         </div>
       )}
 
-      {/* ОСТАЛЬНЫЕ РАЗДЕЛЫ (edit_profile, gifts, studio, privacy, notifications, appearance, currency) */}
-      {/* Они уже были написаны правильно, просто скопированы сюда для целостности */}
       {subPage === 'edit_profile' && (
         <div className="animate-in slide-in-from-right duration-300">
           <SubPageHeader title={t.editProfile} onBack={() => setSubPage('main')} />
@@ -579,4 +567,4 @@ export default function SettingsView({ onViewProfile }: any) {
 
     </div>
   );
-                        }
+              }
