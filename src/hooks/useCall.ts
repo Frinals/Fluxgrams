@@ -5,6 +5,23 @@ import { useAuth } from '@/contexts/AuthContext';
 
 export type CallState = 'idle' | 'calling' | 'incoming' | 'active';
 
+// ✅ Конфигурация ICE-серверов (STUN + TURN)
+const ICE_SERVERS = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' }, // Google STUN
+    {
+      urls: 'turn:openrelay.metered.ca:80', // Бесплатный TURN для тестов
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    },
+    {
+      urls: 'turn:openrelay.metered.ca:443',
+      username: 'openrelayproject',
+      credential: 'openrelayproject',
+    },
+  ],
+};
+
 export function useCall() {
   const { user } = useAuth();
   const [callState, setCallState] = useState<CallState>('idle');
@@ -18,7 +35,6 @@ export function useCall() {
   const channelRef = useRef<any>(null);
   const incomingOfferRef = useRef<any>(null);
 
-  // Создаем невидимый тег <audio> для звука собеседника
   useEffect(() => {
     const audio = new Audio();
     audio.autoplay = true;
@@ -26,7 +42,6 @@ export function useCall() {
     return () => { audio.pause(); audio.srcObject = null; };
   }, []);
 
-  // Очистка всех ресурсов (микрофон, соединение, каналы)
   const cleanup = useCallback(() => {
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach(track => track.stop());
@@ -41,9 +56,7 @@ export function useCall() {
       supabase.removeChannel(channelRef.current);
       channelRef.current = null;
     }
-    if (remoteAudioRef.current) {
-      remoteAudioRef.current.srcObject = null;
-    }
+    if (remoteAudioRef.current) remoteAudioRef.current.srcObject = null;
     setCallState('idle');
     setRemotePeer(null);
     setIsMuted(false);
@@ -51,11 +64,15 @@ export function useCall() {
     incomingOfferRef.current = null;
   }, []);
 
-  // Получение микрофона (высокое качество)
   const getMedia = async () => {
     if (localStreamRef.current) return localStreamRef.current;
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000 },
+      audio: { 
+        echoCancellation: true, 
+        noiseSuppression: true, 
+        autoGainControl: true,
+        sampleRate: 48000 // Оптимально для Opus
+      },
       video: false
     });
     localStreamRef.current = stream;
@@ -73,7 +90,15 @@ export function useCall() {
 
     try {
       const stream = await getMedia();
-      const p = new Peer({ initiator: true, trickle: true, stream });
+      
+      // ✅ Включаем iceRestart и передаем TURN-серверы
+      const p = new Peer({ 
+        initiator: true, 
+        trickle: true, 
+        stream,
+        config: ICE_SERVERS,
+        iceRestart: true // Автоматический перезапуск при обрыве
+      });
       peerRef.current = p;
 
       p.on('signal', (data) => {
@@ -87,10 +112,12 @@ export function useCall() {
         setCallState('active');
       });
 
-      p.on('error', () => cleanup());
+      p.on('error', (err) => {
+        console.error('Peer error:', err);
+        cleanup();
+      });
       p.on('close', () => cleanup());
 
-      // Слушаем ответные сигналы (answer/ice/end)
       subscribeToSignals(newCallId, peer.id, p);
     } catch (err) {
       console.error('Ошибка звонка:', err);
@@ -98,17 +125,24 @@ export function useCall() {
     }
   }, [user, callState, cleanup]);
 
-  // 📥 ВХОДЯЩИЙ ЗВОНОК (Принятие)
+  // 📥 ВХОДЯЩИЙ ЗВОНОК
   const acceptCall = useCallback(async () => {
     if (!user || !remotePeer || !incomingOfferRef.current) return;
     setCallState('calling');
 
     try {
       const stream = await getMedia();
-      const p = new Peer({ initiator: false, trickle: true, stream });
+      
+      // ✅ Для отвечающей стороны тоже передаем TURN-серверы
+      const p = new Peer({ 
+        initiator: false, 
+        trickle: true, 
+        stream,
+        config: ICE_SERVERS,
+        iceRestart: true
+      });
       peerRef.current = p;
 
-      // Применяем offer от звонящего
       p.signal(incomingOfferRef.current);
 
       p.on('signal', (data) => {
@@ -122,7 +156,10 @@ export function useCall() {
         setCallState('active');
       });
 
-      p.on('error', () => cleanup());
+      p.on('error', (err) => {
+        console.error('Peer error:', err);
+        cleanup();
+      });
       p.on('close', () => cleanup());
 
       subscribeToSignals(callIdRef.current!, remotePeer.id, p);
@@ -132,12 +169,11 @@ export function useCall() {
     }
   }, [user, remotePeer, cleanup]);
 
-  // Подписка на Realtime-сигналы для конкретного звонка
   const subscribeToSignals = (callId: string, peerId: string, peerInstance: Peer.Instance) => {
     const ch = supabase.channel(`call_${callId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: `call_id=eq.${callId}` }, (payload) => {
         const sig = payload.new;
-        if (sig.sender_id === user?.id) return; // Игнорируем свои же сигналы
+        if (sig.sender_id === user?.id) return;
         
         if (sig.type === 'end') { cleanup(); }
         else { peerInstance.signal(sig.payload); }
@@ -148,7 +184,6 @@ export function useCall() {
   // ❌ СБРОС ЗВОНКА
   const endCall = useCallback(async () => {
     if (user && remotePeer && callIdRef.current) {
-      // Отправляем сигнал, чтобы у собеседника тоже сбросилось
       await supabase.from('call_signals').insert({
         call_id: callIdRef.current, sender_id: user.id, receiver_id: remotePeer.id, type: 'end'
       });
@@ -156,7 +191,7 @@ export function useCall() {
     cleanup();
   }, [user, remotePeer, cleanup]);
 
-  // 🔇 ВЫКЛЮЧЕНИЕ МИКРОФОНА
+  // 🔇 МИКРОФОН
   const toggleMute = useCallback(() => {
     if (!localStreamRef.current) return;
     const nextMute = !isMuted;
@@ -164,7 +199,7 @@ export function useCall() {
     setIsMuted(nextMute);
   }, [isMuted]);
 
-  // Глобальный слушатель входящих звонков (когда мы в 'idle')
+  // Глобальный слушатель входящих
   useEffect(() => {
     if (!user) return;
     const ch = supabase.channel('global_incoming_calls')
@@ -185,4 +220,3 @@ export function useCall() {
 
   return { callState, remotePeer, isMuted, startCall, acceptCall, endCall, toggleMute };
 }
- 
