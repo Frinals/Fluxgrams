@@ -4,40 +4,44 @@
 
 :root {
   --app-bg: #0f1115;
-  --app-surface: rgba(30, 34, 42, 0.7);
+  --app-surface: rgba(30, 34, 42, 0.7); /* Вернули прозрачность для стекла */
   --app-text: #ffffff;
   --app-text-muted: #8892a0;
   --app-border: rgba(255, 255, 255, 0.15);
   --app-accent: #3b82f6;
 }
 
-[data-theme="light"] { --app-bg: #f5f6f8; --app-surface: rgba(255, 255, 255, 0.8); --app-text: #111111; --app-text-muted: #6b7280; --app-border: rgba(0,0,0,0.1); --app-accent: #2563eb; }
+[data-theme="light"] { --app-bg: #f5f6f8; --app-surface: rgba(255, 255, 255, 0.7); --app-text: #111111; --app-text-muted: #6b7280; --app-border: rgba(0,0,0,0.1); --app-accent: #2563eb; }
 [data-theme="violet"] { --app-bg: #0b0312; --app-surface: rgba(60, 20, 100, 0.6); --app-text: #ffffff; --app-text-muted: #b58bff; --app-border: rgba(180, 100, 255, 0.3); --app-accent: #8b5cf6; }
 [data-theme="halloween"] { --app-bg: #0a0505; --app-surface: rgba(40, 15, 10, 0.7); --app-text: #ff9900; --app-text-muted: #cc5500; --app-border: rgba(255,153,0,0.3); --app-accent: #ff5500; }
 [data-theme="cyberpunk"] { --app-bg: #050510; --app-surface: rgba(15, 0, 30, 0.7); --app-text: #00f0ff; --app-text-muted: #ff007f; --app-border: rgba(255,0,127,0.4); --app-accent: #ff007f; }
-[data-theme="new_year"] { --app-bg: #0a192f; --app-surface: rgba(17, 34, 64, 0.7); --app-text: #ffffff; --app-text-muted: #8892b0; --app-border: rgba(35,53,84,0.5); --app-accent: #0f766e; /* Изменено для лучшей читаемости текста */ }
+[data-theme="new_year"] { --app-bg: #0a192f; --app-surface: rgba(17, 34, 64, 0.7); --app-text: #ffffff; --app-text-muted: #8892b0; --app-border: rgba(35,53,84,0.5); --app-accent: #0f766e; }
 
 body {
   margin: 0; padding: 0; 
   background-color: var(--app-bg); color: var(--app-text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow: hidden; overscroll-behavior-y: none;
-  /* Плавный переход при смене темы */
   transition: background-color 0.3s ease, color 0.3s ease;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* --- ОПТИМИЗИРОВАННОЕ ЖИДКОЕ СТЕКЛО --- */
+/* --- ОПТИМИЗИРОВАННОЕ ЖИДКОЕ СТЕКЛО (СОХРАНЕНО + УСКОРЕНО) --- */
 .liquid-glass {
   background: var(--app-surface);
-  /* Уменьшен блюр для производительности на мобилках */
-  backdrop-filter: blur(8px) saturate(150%);
-  -webkit-backdrop-filter: blur(8px) saturate(150%);
+  /* Оставили блюр, но добавили saturate для красоты */
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
   border: 1px solid var(--app-border);
-  /* Упрощена тень, добавлено аппаратное ускорение */
   box-shadow: 0 4px 15px rgba(0,0,0,0.2);
   position: relative;
+  
+  /* ✅ СЕКРЕТ ПРОИЗВОДИТЕЛЬНОСТИ: Заставляем телефон рендерить стекло через GPU */
   transform: translateZ(0); 
   will-change: transform, backdrop-filter;
+  backface-visibility: hidden;
+  
   transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
 }
 
@@ -46,7 +50,7 @@ body {
   box-shadow: 0 2px 8px rgba(0,0,0,0.2);
 }
 
-/* --- НИЖНЯЯ ПАНЕЛЬ (Не обрезанная) --- */
+/* --- НИЖНЯЯ ПАНЕЛЬ --- */
 .bottom-nav-floating {
   position: fixed; bottom: 16px; left: 16px; right: 16px; z-index: 50;
   border-radius: 30px; 
@@ -66,12 +70,12 @@ body {
   100% { transform: translateY(105vh) translateX(20px) rotate(360deg); opacity: 0; }
 }
 
-/* --- ПАУТИНА (Реалистичная, растягивается) --- */
+/* --- ПАУТИНА --- */
 .chat-cobweb-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 0; display: none; overflow: hidden; }
 [data-theme="halloween"] .chat-cobweb-overlay { display: block; }
 .cobweb-full {
   position: absolute; inset: -5%;
-  background-image: url('data:image/svg+xml;utf8,<svg preserveAspectRatio="none" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" stroke="rgba(255,150,0,0.4)" fill="none" stroke-width="0.3"><path d="M0,0 L100,100 M0,0 L100,0 M0,0 L0,100 M0,0 L75,100 M0,0 L100,75 M0,0 L40,100 M0,0 L100,40 M0,0 L20,100 M0,0 L100,20 M0,0 L60,100 M0,0 L100,60"/><path d="M10,0 Q5,5 0,10 M25,0 Q12.5,12.5 0,25 M45,0 Q22.5,22.5 0,45 M70,0 Q35,35 0,70 M100,10 Q50,50 10,100 M100,25 Q50,62.5 25,100 M100,45 Q55,77.5 45,100 M100,70 Q65,85 70,100"/></svg>');
+  background-image: url('data:image/svg+xml;utf8,<svg preserveAspectRatio="none" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" stroke="rgba(255,150,0,0.4)" fill="none" stroke-width="0.3"><path d="M0,0 L100,100 M0,0 L100,0 M0,0 L0,100 M0,0 L75,100 M0,0 L100,75 M0,0 L40,100 M0,0 L100,40 M0,0 L20,100 M0,0 L100,20 M0,0 L60,100 M0,0 L100,60"/></svg>');
   background-size: 100% 100%;
   animation: webSway 8s ease-in-out infinite alternate;
   will-change: transform;
@@ -79,16 +83,6 @@ body {
 @keyframes webSway { 
   0% { transform: rotate(0deg) scale(1); } 
   100% { transform: rotate(2deg) scale(1.05); } 
-}
-
-/* --- АНИМАЦИИ ДЛЯ КАРТЫ FLC (Чтобы переливалась) --- */
-@keyframes gradientShift { 
-  0% { background-position: 0% 50%; } 
-  50% { background-position: 100% 50%; } 
-  100% { background-position: 0% 50%; } 
-}
-@keyframes shine { 
-  100% { transform: translateX(100%); } 
 }
 
 /* --- ОБЩАЯ ПЛАВНОСТЬ И СКРОЛЛ --- */
@@ -100,6 +94,5 @@ body {
   -webkit-overflow-scrolling: touch; 
 }
 
-/* Скрываем скроллбар для красоты, но оставляем скролл */
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-thumb { background: var(--app-border); border-radius: 4px; }
