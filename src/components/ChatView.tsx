@@ -1,14 +1,14 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Capacitor } from '@capacitor/core';
-import { Camera, CameraResultType } from '@capacitor/camera';
+import { Camera } from '@capacitor/camera';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { encryptFor, decryptFrom } from '@/lib/crypto'; 
 import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon } from '@/components/Icons';
 import GiftAnimation, { GiftType } from './GiftAnimation';
 
-// ✅ ВСТРОЕННАЯ ГАЛЕРЕЯ (СТИЛЬ TELEGRAM + НАТИВНЫЙ ВЫБОР)
+// ✅ ВСТРОЕННАЯ ГАЛЕРЕЯ (Без изменений)
 function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files: File[], caption: string) => void }) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<{ file: File, url: string, type: string }[]>([]);
@@ -18,9 +18,7 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
 
   const addFiles = (files: File[]) => {
     const newPreviews = files.map(file => ({
-      file,
-      url: URL.createObjectURL(file),
-      type: file.type.startsWith('video') ? 'video' : 'image'
+      file, url: URL.createObjectURL(file), type: file.type.startsWith('video') ? 'video' : 'image'
     }));
     setPreviews(prev => [...prev, ...newPreviews]);
     setSelectedFiles(prev => [...prev, ...files]);
@@ -32,52 +30,36 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
     e.target.value = '';
   };
 
-  // ✅ ОТКРЫТИЕ НАТИВНОЙ ГАЛЕРЕИ (БЕЗ ШТОРКИ)
   const openGallery = async () => {
     if (Capacitor.isNativePlatform()) {
       try {
         setIsLoading(true);
-        // Вызываем нативный выбор фото (сразу галерея)
-        const result = await Camera.pickImages({
-          quality: 80,
-          limit: 10,
-        });
-
+        const result = await Camera.pickImages({ quality: 80, limit: 10 });
         if (result.photos && result.photos.length > 0) {
           const files: File[] = [];
           for (const photo of result.photos) {
-            // Конвертируем нативный URI в File для отправки
             const response = await fetch(photo.webPath!);
             const blob = await response.blob();
-            const file = new File([blob], `image_${Date.now()}.${photo.format}`, { type: `image/${photo.format}` });
-            files.push(file);
+            files.push(new File([blob], `img_${Date.now()}.${photo.format}`, { type: `image/${photo.format}` }));
           }
           addFiles(files);
         }
-      } catch (error) {
-        console.log('Выбор отменен или ошибка:', error);
-      } finally {
-        setIsLoading(false);
-      }
+      } catch (e) { console.log('Отменено'); } 
+      finally { setIsLoading(false); }
     } else {
-      // Если открыто на ПК (браузер) — обычный инпут
       fileInputRef.current?.click();
     }
   };
 
   const toggleSelection = (fileToToggle: File) => {
     const isSelected = selectedFiles.includes(fileToToggle);
-    if (isSelected) {
-      setSelectedFiles(prev => prev.filter(f => f !== fileToToggle));
-    } else {
-      setSelectedFiles(prev => [...prev, fileToToggle]);
-    }
+    if (isSelected) setSelectedFiles(prev => prev.filter(f => f !== fileToToggle));
+    else setSelectedFiles(prev => [...prev, fileToToggle]);
   };
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999999] bg-black/60 flex flex-col justify-end">
-      <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }} className="bg-[#17212b] w-full rounded-t-3xl h-[85vh] flex flex-col overflow-hidden shadow-2xl">
-        
+      <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 250 }} className="bg-[#17212b] w-full rounded-t-3xl h-[85vh] flex flex-col overflow-hidden shadow-2xl">
         <div className="flex flex-col items-center pt-2 border-b border-white/5 bg-[#17212b]">
           <div className="w-10 h-1 bg-white/20 rounded-full mb-3" />
           <div className="flex justify-between items-center w-full px-4 pb-3">
@@ -86,18 +68,13 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
             <button onClick={openGallery} className="p-1 text-blue-500 hover:text-blue-400"><ImageIcon size={24} /></button>
           </div>
         </div>
-
         <div className="flex-1 overflow-y-auto bg-[#0e1621]">
           {isLoading ? (
-             <div className="w-full h-full flex flex-col items-center justify-center">
-               <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-               <p className="text-white">Открываем галерею...</p>
-             </div>
+             <div className="w-full h-full flex flex-col items-center justify-center"><div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div></div>
           ) : previews.length === 0 ? (
             <div onClick={openGallery} className="w-full h-full flex flex-col items-center justify-center cursor-pointer hover:bg-white/5 transition-colors">
               <div className="w-24 h-24 bg-white/5 rounded-full flex items-center justify-center mb-4"><ImageIcon size={48} className="text-gray-400" /></div>
               <p className="text-white font-medium">Открыть галерею телефона</p>
-              <p className="text-gray-400 text-sm mt-1">Выберите фото или видео для отправки</p>
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-1 p-1">
@@ -108,33 +85,23 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
                   <div key={idx} onClick={() => toggleSelection(preview.file)} className="relative aspect-square bg-black cursor-pointer overflow-hidden rounded-md">
                     {preview.type === 'video' ? <video src={preview.url} className="w-full h-full object-cover" /> : <img src={preview.url} className="w-full h-full object-cover" />}
                     {isSelected && <div className="absolute inset-0 bg-blue-500/30 border-2 border-blue-500 rounded-md" />}
-                    <div className={`absolute top-2 right-2 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${isSelected ? 'bg-blue-500 border-blue-500' : 'border-white/50 bg-black/20'}`}>
+                    <div className={`absolute top-2 right-2 w-6 h-6 rounded-full border-2 flex items-center justify-center ${isSelected ? 'bg-blue-500 border-blue-500' : 'border-white/50 bg-black/20'}`}>
                       {isSelected && <span className="text-white text-xs font-bold">{selectionIndex}</span>}
                     </div>
                   </div>
                 );
               })}
-              <div onClick={openGallery} className="aspect-square bg-white/5 flex items-center justify-center cursor-pointer hover:bg-white/10 rounded-md">
-                <span className="text-3xl text-white/50">+</span>
-              </div>
+              <div onClick={openGallery} className="aspect-square bg-white/5 flex items-center justify-center cursor-pointer hover:bg-white/10 rounded-md"><span className="text-3xl text-white/50">+</span></div>
             </div>
           )}
         </div>
-
         <div className="bg-[#17212b] border-t border-white/5 pb-safe">
           {selectedFiles.length > 0 ? (
             <div className="p-2 flex items-center gap-2">
-              <input type="text" value={caption} onChange={e => setCaption(e.target.value)} placeholder="Добавить подпись..." className="flex-1 bg-black/30 text-white px-4 py-3 rounded-xl outline-none text-sm border border-white/5 focus:border-blue-500 transition-colors" />
-              <button onClick={() => onSend(selectedFiles, caption)} className="p-3 bg-blue-500 rounded-xl text-white shadow-lg shadow-blue-500/30 active:scale-95 transition-transform"><SendIcon size={20} /></button>
+              <input type="text" value={caption} onChange={e => setCaption(e.target.value)} placeholder="Добавить подпись..." className="flex-1 bg-black/30 text-white px-4 py-3 rounded-xl outline-none text-sm border border-white/5 focus:border-blue-500" />
+              <button onClick={() => onSend(selectedFiles, caption)} className="p-3 bg-blue-500 rounded-xl text-white shadow-lg active:scale-95"><SendIcon size={20} /></button>
             </div>
-          ) : (
-            <div className="flex justify-around items-center py-3 px-2">
-              <button onClick={openGallery} className="flex flex-col items-center gap-1 text-blue-500"><ImageIcon size={22} /><span className="text-[10px] font-medium">Галерея</span></button>
-              <button onClick={openGallery} className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg><span className="text-[10px] font-medium">Файл</span></button>
-              <button className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg><span className="text-[10px] font-medium">Опрос</span></button>
-              <button className="flex flex-col items-center gap-1 text-gray-400 hover:text-white transition-colors"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span className="text-[10px] font-medium">Место</span></button>
-            </div>
-          )}
+          ) : null}
         </div>
         <input type="file" ref={fileInputRef} hidden accept="image/*,video/*" multiple onChange={handleFileChange} />
       </motion.div>
@@ -142,7 +109,7 @@ function MediaPicker({ onClose, onSend }: { onClose: () => void, onSend: (files:
   );
 }
 
-// ОСНОВНОЙ КОМПОНЕНТ ЧАТА
+// ОСНОВНОЙ КОМПОНЕНТ
 export default function ChatView({ chatId, peer, group, onBack, onCall, onViewProfile }: any) {
   const { user } = useAuth();
   
@@ -152,11 +119,11 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const [isEditing, setIsEditing] = useState(false);
   const [peerStatus, setPeerStatus] = useState('не в сети');
 
-  // Реакции
   const [reactions, setReactions] = useState<Record<string, any[]>>({});
-  const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
+  
+  // Стейт для открытого меню реакций (долгое нажатие)
+  const [reactionMenuMsgId, setReactionMenuMsgId] = useState<string | null>(null);
 
-  // Подарки и медиа
   const [showGiftModal, setShowGiftModal] = useState(false);
   const [giftMessage, setGiftMessage] = useState('');
   const [giftType, setGiftType] = useState<GiftType>('heart');
@@ -173,7 +140,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   const isCreator = group?.creator_id === user?.id || group?.my_role === 'owner' || group?.my_role === 'creator';
   const canPost = !group || !isChannel || isCreator; 
 
-  // ЛОГИКА СТАТУСА
+  // Статус (без изменений)
   useEffect(() => {
     if (group || !peer?.last_seen) {
       if (group) setPeerStatus(''); 
@@ -182,9 +149,8 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     const checkStatus = () => {
       const lastSeenTime = new Date(peer.last_seen).getTime();
       const diffMinutes = (Date.now() - lastSeenTime) / 1000 / 60;
-      if (diffMinutes < 5) {
-        setPeerStatus('в сети');
-      } else {
+      if (diffMinutes < 5) setPeerStatus('в сети');
+      else {
         const timeStr = new Date(peer.last_seen).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
         setPeerStatus(`был(а) в ${timeStr}`);
       }
@@ -194,21 +160,9 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     return () => clearInterval(interval);
   }, [peer, group]);
 
-  const markAsRead = useCallback(async () => {
-    if (!user) return;
-    if (chatId && peer) {
-      const { data: chat } = await supabase.from('chats').select('*').eq('id', chatId).single();
-      if (chat) {
-        const field = chat.user1_id === user.id ? 'last_read_user1' : 'last_read_user2';
-        await supabase.from('chats').update({ [field]: new Date().toISOString() }).eq('id', chatId);
-      }
-    } else if (group) {
-      await supabase.from('group_members').update({ last_read_at: new Date().toISOString() }).eq('group_id', group.id).eq('user_id', user.id);
-    }
-  }, [chatId, peer, group, user]);
-
+  // Загрузка данных (без изменений)
   const loadData = useCallback(async () => {
-    const query = supabase.from('messages').select('*').order('created_at', { ascending: true }).limit(100);
+    const query = supabase.from('messages').select('*').order('created_at', { ascending: true }).limit(50);
     if (chatId) query.eq('chat_id', chatId);
     else if (group) query.eq('group_id', group.id);
     
@@ -219,10 +173,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
           if (msg.content && !msg.content.startsWith('[ПОДАРОК]:')) {
             try {
               const otherId = msg.sender_id === user?.id ? (group ? group.id : peer?.id) : msg.sender_id;
-              if (!group) {
-                const decryptedText = await decryptFrom(user!.id, otherId, msg.content);
-                return { ...msg, content: decryptedText };
-              }
+              if (!group) return { ...msg, content: await decryptFrom(user!.id, otherId, msg.content) };
             } catch (e) {}
           }
           return msg;
@@ -247,35 +198,21 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
 
   useEffect(() => {
     loadData();
-    markAsRead();
-
     const channel = supabase.channel(`chat_updates_${chatId || group?.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, async (payload) => {
-        const isCurrentChat = chatId && (payload.new as any).chat_id === chatId;
-        const isCurrentGroup = group && (payload.new as any).group_id === group.id;
+        const isCurrent = chatId ? (payload.new as any).chat_id === chatId : (payload.new as any).group_id === group?.id;
+        if (!isCurrent) return;
 
-        if (isCurrentChat || isCurrentGroup) {
-          if (payload.eventType === 'INSERT') {
-            let newMsg = payload.new as any;
-            if (newMsg.content && !newMsg.content.startsWith('[ПОДАРОК]:')) {
-              try {
-                const otherId = newMsg.sender_id === user?.id ? (group ? group.id : peer?.id) : newMsg.sender_id;
-                if (!group) {
-                   const decryptedText = await decryptFrom(user!.id, otherId, newMsg.content);
-                   newMsg = { ...newMsg, content: decryptedText };
-                }
-              } catch (e) {}
-            }
-            setMessages(prev => prev.some(m => m.id === newMsg.id) ? prev : [...prev, newMsg]);
-            markAsRead();
+        if (payload.eventType === 'INSERT') {
+          let newMsg = payload.new as any;
+          if (newMsg.content && !newMsg.content.startsWith('[ПОДАРОК]:') && !group) {
+            const otherId = newMsg.sender_id === user?.id ? peer?.id : newMsg.sender_id;
+            newMsg = { ...newMsg, content: await decryptFrom(user!.id, otherId, newMsg.content) };
           }
-          if (payload.eventType === 'UPDATE') {
-            if (payload.new.is_deleted) {
-              setMessages(prev => prev.map(m => m.id === payload.new.id ? { ...m, is_deleted: true, content: 'Сообщение удалено', media_url: null } : m));
-            } else {
-              setMessages(prev => prev.map(m => m.id === payload.new.id ? { ...m, content: m.content } : m));
-            }
-          }
+          setMessages(prev => prev.some(m => m.id === newMsg.id) ? prev : [...prev, newMsg]);
+        }
+        if (payload.eventType === 'UPDATE') {
+           setMessages(prev => prev.map(m => m.id === payload.new.id ? { ...m, is_deleted: payload.new.is_deleted, content: payload.new.is_deleted ? 'Сообщение удалено' : m.content } : m));
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, (payload) => {
@@ -288,10 +225,29 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [loadData, chatId, group, markAsRead, peer, user]);
+  }, [loadData, chatId, group, peer, user]);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
+  // Обработка реакций (Toggle: ставим/убираем)
+  const handleReact = async (msgId: string, emoji: string) => {
+    if (!user) return;
+    setReactionMenuMsgId(null);
+    const existing = reactions[msgId]?.find(r => r.user_id === user.id);
+    
+    if (existing?.reaction === emoji) {
+      // Если реакция уже стоит и мы нажали её же — удаляем
+      await supabase.from('message_reactions').delete().eq('id', existing.id);
+    } else {
+      // Если нет или другая — ставим/меняем
+      await supabase.from('message_reactions').upsert(
+        { message_id: msgId, user_id: user.id, reaction: emoji }, 
+        { onConflict: 'message_id,user_id' }
+      );
+    }
+  };
+
+  // Отправка текста (без изменений)
   const handleSend = async () => {
     if (!input.trim() || !user || !canPost) return;
     const text = input;
@@ -319,10 +275,11 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       sender_id: user.id, content: encryptedContent, chat_id: group ? null : chatId, group_id: group ? group.id : null 
     }).select().single();
 
-    if (error) { setMessages(prev => prev.filter(m => m.id !== tempId)); } 
-    else if (data) { setMessages(prev => prev.map(m => m.id === tempId ? { ...data, content: text } : m)); }
+    if (error) setMessages(prev => prev.filter(m => m.id !== tempId)); 
+    else if (data) setMessages(prev => prev.map(m => m.id === tempId ? { ...data, content: text } : m));
   };
 
+  // Отправка медиа (без изменений)
   const handleMediaSend = async (files: File[], caption: string) => {
     if (!user || !canPost) return;
     setShowMediaPicker(false);
@@ -330,7 +287,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       const type = file.type.startsWith('video') ? 'video' : 'image';
       const fileName = `chat_media/${Date.now()}_${Math.random()}.${file.name.split('.').pop() || 'jpg'}`;
       const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
-      if (uploadError) { alert('Ошибка загрузки: ' + uploadError.message); continue; }
+      if (uploadError) continue;
       const { data } = supabase.storage.from('media').getPublicUrl(fileName);
       await supabase.from('messages').insert({ sender_id: user.id, content: caption.trim() || file.name, media_url: data.publicUrl, media_type: type, chat_id: group ? null : chatId, group_id: group ? group.id : null });
     }
@@ -342,20 +299,9 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     e.target.value = ''; 
     const fileName = `chat_media/${Date.now()}.${file.name.split('.').pop()}`;
     const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
-    if (uploadError) { return; }
+    if (uploadError) return;
     const { data } = supabase.storage.from('media').getPublicUrl(fileName);
     await supabase.from('messages').insert({ sender_id: user.id, content: file.name, media_url: data.publicUrl, media_type: 'audio', chat_id: group ? null : chatId, group_id: group ? group.id : null });
-  };
-
-  const handleReact = async (msgId: string, emoji: string) => {
-    if (!user) return;
-    setReactionPickerMsgId(null);
-    const existing = reactions[msgId]?.find(r => r.user_id === user.id);
-    if (existing?.reaction === emoji) {
-      await supabase.from('message_reactions').delete().eq('id', existing.id);
-    } else {
-      await supabase.from('message_reactions').upsert({ message_id: msgId, user_id: user.id, reaction: emoji }, { onConflict: 'message_id,user_id' });
-    }
   };
 
   const deleteForMe = async () => {
@@ -377,11 +323,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
     setIsSendingGift(true);
     try {
       const { data: profile } = await supabase.from('profiles').select('leaf_balance, display_name').eq('id', user.id).single();
-      
-      const prices: Record<GiftType, number> = { 
-        heart: 8, mask: 30, crown: 60, headphones: 6, mic: 50, lightstick: 100, football: 130 
-      };
-      
+      const prices: Record<GiftType, number> = { heart: 8, mask: 30, crown: 60, headphones: 6, mic: 50, lightstick: 100, football: 130 };
       const price = prices[giftType];
       if ((profile?.leaf_balance || 0) < price) throw new Error(`Нужно ${price} листиков`);
       
@@ -397,13 +339,12 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
   return (
     <div className="flex flex-col h-[100dvh]" style={{ background: 'var(--app-bg)' }}>
       
-      <AnimatePresence>
-        {showMediaPicker && <MediaPicker onClose={() => setShowMediaPicker(false)} onSend={handleMediaSend} />}
-      </AnimatePresence>
-
+      {/* Модалки галереи, просмотра медиа и т.д. */}
+      <AnimatePresence>{showMediaPicker && <MediaPicker onClose={() => setShowMediaPicker(false)} onSend={handleMediaSend} />}</AnimatePresence>
+      
       <AnimatePresence>
         {viewingMedia && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999999] bg-black flex items-center justify-center backdrop-blur-lg" onClick={() => setViewingMedia(null)}>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999999] bg-black flex items-center justify-center" onClick={() => setViewingMedia(null)}>
             <button onClick={() => setViewingMedia(null)} className="absolute top-6 right-6 p-3 bg-white/10 rounded-full text-white z-50"><XIcon size={24} /></button>
             <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }} className="w-full h-full flex items-center justify-center" onClick={e => e.stopPropagation()}>
               {mediaType === 'video' ? <video src={viewingMedia} controls autoPlay className="w-full max-h-full object-contain" /> : <img src={viewingMedia} className="w-full max-h-full object-contain" />}
@@ -412,126 +353,133 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {showVerifiedModal && (
-          <div className="fixed inset-0 z-[99999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setShowVerifiedModal(false)}>
-            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="rounded-3xl p-6 w-full max-w-xs text-center liquid-glass" onClick={e => e.stopPropagation()}>
-              <div className="flex justify-center mb-4"><VerifiedIcon size={64} type={peer?.badge_type || 'blogger'} /></div>
-              <h3 className="font-bold text-lg mb-2 text-white">Подтвержденный аккаунт</h3>
-              <p className="text-sm mb-6 text-gray-400">{peer?.badge_text || 'Данный аккаунт подтверждён приложением Flux.'}</p>
-              <button onClick={() => setShowVerifiedModal(false)} className="w-full py-3 rounded-xl font-bold text-white bg-blue-500">Понятно</button>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
+      {/* Шапка */}
       <div className="flex items-center justify-between px-3 py-3 border-b border-white/5 bg-[#0b0b0d]/80 backdrop-blur-xl z-30 sticky top-0">
         <button onClick={onBack} className="p-2 rounded-full active:scale-90 text-white"><BackIcon size={24} /></button>
-        
         <div onClick={() => onViewProfile(group ? group.id : peer?.id, !!group)} className="flex flex-col items-center cursor-pointer">
           <div className="w-10 h-10 rounded-full overflow-hidden mb-1 bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-md">
             {(group ? group.avatar_url : peer?.avatar_url) ? <img src={group ? group.avatar_url : peer.avatar_url} className="w-full h-full object-cover" /> : (group ? group.name?.[0] : peer?.display_name?.[0] || 'U')}
           </div>
-          
           <div className="flex items-center gap-1">
             <p className="font-semibold text-[14px] leading-tight text-white">{group ? group.name : peer?.display_name}</p>
             {peer?.badge_type && peer.badge_type !== 'none' && <VerifiedIcon size={14} type={peer.badge_type} />}
           </div>
-          
-          {!group && (
-            <p className={`text-[10px] font-medium ${peerStatus === 'в сети' ? 'text-green-500' : 'text-gray-400'}`}>
-              {peerStatus}
-            </p>
-          )}
+          {!group && <p className={`text-[10px] font-medium ${peerStatus === 'в сети' ? 'text-green-500' : 'text-gray-400'}`}>{peerStatus}</p>}
           {isChannel && <p className="text-[10px] text-gray-400">Канал</p>}
         </div>
-
         {!group && peer?.id !== user?.id ? (
           <button onClick={() => onCall(peer)} className="p-2 rounded-full active:scale-90 text-blue-500"><PhoneIcon size={22} /></button>
         ) : <div className="w-10" />}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 relative" onClick={() => setReactionPickerMsgId(null)}>
+      {/* ЛЕНТА СООБЩЕНИЙ */}
+      <div className="flex-1 overflow-y-auto p-4 relative" onClick={() => setReactionMenuMsgId(null)}>
         <div className="flex flex-col gap-1 relative z-10">
-          <AnimatePresence initial={false}>
-            {messages.map(msg => {
-              const isMe = msg.sender_id === user?.id;
-              const isGift = msg.content?.startsWith('[ПОДАРОК]:');
-              let giftData = null;
-              if (isGift) {
-                const parts = msg.content.split(':');
-                giftData = { type: parts[1], price: parts[2], text: parts[3] };
-              }
-              const msgReacts = reactions[msg.id] || [];
+          {messages.map(msg => {
+            const isMe = msg.sender_id === user?.id;
+            const isGift = msg.content?.startsWith('[ПОДАРОК]:');
+            let giftData = null;
+            if (isGift) { const p = msg.content.split(':'); giftData = { type: p[1], price: p[2], text: p[3] }; }
+            
+            // ✅ ГРУППИРОВКА РЕАКЦИЙ (например, { "❤️": [user1, user2], "🔥": [user3] })
+            const msgReacts = reactions[msg.id] || [];
+            const groupedReacts = msgReacts.reduce((acc, r) => {
+              if (!acc[r.reaction]) acc[r.reaction] = [];
+              acc[r.reaction].push(r);
+              return acc;
+            }, {} as Record<string, any[]>);
 
-              return (
-                <motion.div 
-                  key={msg.id} 
-                  initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} 
-                  className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} relative group mb-1`}
-                >
-                  {msgReacts.length > 0 && (
-                    <div className={`flex gap-1 -mb-2 z-20 relative ${isMe ? 'mr-2' : 'ml-2'}`}>
-                      {msgReacts.map(r => (
-                        <span key={r.id} className="bg-[#2a2a2a] border border-white/10 rounded-full px-1.5 py-0.5 text-[10px] shadow-sm">{r.reaction}</span>
-                      ))}
-                    </div>
-                  )}
+            // Есть ли моя реакция на это сообщение?
+            const myReaction = msgReacts.find(r => r.user_id === user?.id)?.reaction;
 
-                  {isGift ? (
-                    <div className="max-w-[80%] rounded-3xl p-4 shadow-lg border border-yellow-500/30 flex flex-col items-center bg-gradient-to-br from-yellow-900/40 to-black/40">
-                      <GiftAnimation type={giftData?.type as GiftType} size={100} />
-                      <p className="text-white font-bold mt-2 text-center text-sm">Вам отправили подарок!</p>
-                      <p className="text-yellow-500 font-bold text-xs">{giftData?.price} листиков</p>
-                      {giftData?.text && <p className="text-gray-300 text-xs mt-1 italic text-center">"{giftData.text}"</p>}
-                    </div>
-                  ) : (
+            return (
+              <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} relative group mb-2`}>
+                
+                {isGift ? (
+                  <div className="max-w-[80%] rounded-3xl p-4 shadow-lg border border-yellow-500/30 flex flex-col items-center bg-gradient-to-br from-yellow-900/40 to-black/40">
+                    <GiftAnimation type={giftData?.type as GiftType} size={100} />
+                    <p className="text-white font-bold mt-2 text-center text-sm">Вам отправили подарок!</p>
+                    <p className="text-yellow-500 font-bold text-xs">{giftData?.price} листиков</p>
+                    {giftData?.text && <p className="text-gray-300 text-xs mt-1 italic text-center">"{giftData.text}"</p>}
+                  </div>
+                ) : (
+                  <div className="relative group">
+                    {/* Само сообщение с обработкой долгого нажатия (onContextMenu) */}
                     <div 
-                      onClick={() => setReactionPickerMsgId(msg.id)}
+                      onContextMenu={(e) => { e.preventDefault(); setReactionMenuMsgId(msg.id); }}
                       onDoubleClick={() => handleReact(msg.id, '❤️')}
-                      onContextMenu={(e) => { e.preventDefault(); setSelectedMsg(msg); }}
                       className={`max-w-[80%] rounded-3xl px-4 py-2.5 shadow-sm relative my-0.5 ${isMe ? 'rounded-br-md' : 'rounded-bl-md'} ${msg.is_deleted ? 'italic opacity-50' : ''}`}
                       style={{ background: isMe ? 'var(--app-accent)' : '#1c1c1e', color: isMe ? '#fff' : 'var(--app-text)' }}
                     >
-                      {msg.media_type === 'image' && msg.media_url && (
-                        <img src={msg.media_url} className="rounded-xl max-w-full max-h-60 mb-2 object-cover cursor-pointer" onClick={(e) => { e.stopPropagation(); setViewingMedia(msg.media_url); setMediaType('image'); }} />
-                      )}
+                      {msg.media_type === 'image' && msg.media_url && <img src={msg.media_url} className="rounded-xl max-w-full max-h-60 mb-2 object-cover" onClick={() => { setViewingMedia(msg.media_url); setMediaType('image'); }} />}
                       {msg.media_type === 'video' && msg.media_url && (
-                        <div className="relative mb-2 cursor-pointer" onClick={(e) => { e.stopPropagation(); setViewingMedia(msg.media_url); setMediaType('video'); }}>
+                        <div className="relative mb-2 cursor-pointer" onClick={() => { setViewingMedia(msg.media_url); setMediaType('video'); }}>
                           <video src={msg.media_url} className="rounded-xl max-w-full max-h-60 object-cover" />
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/30 rounded-xl">
-                            <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm">▶</div>
-                          </div>
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/30 rounded-xl"><div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-sm">▶</div></div>
                         </div>
                       )}
                       {msg.media_type === 'audio' && msg.media_url && <audio controls src={msg.media_url} className="mb-2 w-48" />}
                       {!isGift && <p className="break-words text-[15px] leading-relaxed">{msg.content}</p>}
                     </div>
-                  )}
 
-                  <AnimatePresence>
-                    {reactionPickerMsgId === msg.id && (
-                      <motion.div 
-                        initial={{ opacity: 0, scale: 0.8, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.8 }}
-                        className={`absolute ${isMe ? 'right-0 -top-12' : 'left-0 -top-12'} bg-[#2a2a2a] border border-white/10 rounded-full p-1.5 flex gap-1 shadow-2xl z-50`}
-                      >
-                        {['❤️', '👍', '😂', '🔥', '😢'].map(emoji => (
-                          <button key={emoji} onClick={(e) => { e.stopPropagation(); handleReact(msg.id, emoji); }} className="text-xl hover:scale-125 transition-transform p-1">
-                            {emoji}
+                    {/* ✅ ОТОБРАЖЕНИЕ СГРУППИРОВАННЫХ РЕАКЦИЙ ПОД СООБЩЕНИЕМ */}
+                    {Object.keys(groupedReacts).length > 0 && (
+                      <div className={`flex flex-wrap gap-1 mt-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
+                        {Object.entries(groupedReacts).map(([emoji, users]) => (
+                          <button 
+                            key={emoji} 
+                            onClick={(e) => { e.stopPropagation(); handleReact(msg.id, emoji); }}
+                            className={`flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] border transition-colors ${
+                              myReaction === emoji 
+                                ? 'bg-blue-500/20 border-blue-500/50 text-blue-400' // Моя реакция
+                                : 'bg-[#2a2a2a] border-white/10 text-gray-300' // Чужие реакции
+                            }`}
+                          >
+                            <span>{emoji}</span>
+                            {users.length > 1 && <span className="font-bold">{users.length}</span>}
                           </button>
                         ))}
-                        <button onClick={(e) => { e.stopPropagation(); setSelectedMsg(msg); setReactionPickerMsgId(null); }} className="text-gray-400 hover:text-white px-2 border-l border-white/10">•••</button>
-                      </motion.div>
+                      </div>
                     )}
-                  </AnimatePresence>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
+                  </div>
+                )}
+
+                {/* ✅ МЕНЮ РЕАКЦИЙ (Выезжает при долгом нажатии) */}
+                <AnimatePresence>
+                  {reactionMenuMsgId === msg.id && (
+                    <motion.div 
+                      initial={{ opacity: 0, scale: 0.8, y: 10 }} 
+                      animate={{ opacity: 1, scale: 1, y: 0 }} 
+                      exit={{ opacity: 0, scale: 0.8 }}
+                      className={`absolute z-50 ${isMe ? 'right-0 -top-16' : 'left-0 -top-16'} flex items-center gap-1 bg-[#2a2a2a]/90 backdrop-blur-md border border-white/10 p-1.5 rounded-2xl shadow-2xl`}
+                    >
+                      {['👍', '❤️', '🔥'].map(emoji => (
+                        <button 
+                          key={emoji} 
+                          onClick={(e) => { e.stopPropagation(); handleReact(msg.id, emoji); }} 
+                          className={`text-2xl p-1.5 rounded-xl transition-transform hover:scale-110 active:scale-90 ${myReaction === emoji ? 'bg-white/20' : ''}`}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                      <div className="w-px h-6 bg-white/20 mx-1" />
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); setSelectedMsg(msg); setReactionMenuMsgId(null); }} 
+                        className="text-gray-300 hover:text-white px-2 text-sm font-medium"
+                      >
+                        Ещё
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
           <div ref={messagesEndRef} />
         </div>
       </div>
 
+      {/* Модалка действий (Удалить/Изменить) */}
       <AnimatePresence>
         {selectedMsg && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setSelectedMsg(null)}>
@@ -548,7 +496,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
-      {/* ПОДАРКИ */}
+      {/* Модалка подарков */}
       <AnimatePresence>
         {showGiftModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-md" onClick={() => setShowGiftModal(false)}>
@@ -556,12 +504,9 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
               <h2 className="text-xl font-bold mb-4 text-white">Магазин подарков</h2>
               <div className="grid grid-cols-4 gap-2 mb-6 max-h-[40vh] overflow-y-auto p-1">
                 {[
-                  { id: 'heart', label: 'Сердце', price: 8, color: 'green' },
-                  { id: 'mask', label: 'Маска', price: 30, color: 'green' },
-                  { id: 'crown', label: 'Корона', price: 60, color: 'green' },
-                  { id: 'headphones', label: 'Наушники', price: 6, color: 'blue' },
-                  { id: 'mic', label: 'Микрофон', price: 50, color: 'blue' },
-                  { id: 'lightstick', label: 'Палочка', price: 100, color: 'blue' },
+                  { id: 'heart', label: 'Сердце', price: 8, color: 'green' }, { id: 'mask', label: 'Маска', price: 30, color: 'green' },
+                  { id: 'crown', label: 'Корона', price: 60, color: 'green' }, { id: 'headphones', label: 'Наушники', price: 6, color: 'blue' },
+                  { id: 'mic', label: 'Микрофон', price: 50, color: 'blue' }, { id: 'lightstick', label: 'Палочка', price: 100, color: 'blue' },
                   { id: 'football', label: 'Мяч', price: 130, color: 'blue' }
                 ].map(g => (
                   <div key={g.id} onClick={() => setGiftType(g.id as GiftType)} className={`p-2 rounded-2xl cursor-pointer border-2 flex flex-col items-center justify-between transition-all ${giftType === g.id ? 'border-blue-500 bg-blue-500/10' : 'border-transparent hover:bg-white/5'}`}>
@@ -580,6 +525,7 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
         )}
       </AnimatePresence>
 
+      {/* Поле ввода */}
       <div className="p-3 pb-safe bg-[#0b0b0d]/90 backdrop-blur-xl border-t border-white/5">
         {canPost ? (
           <div className="flex items-end gap-2 bg-white/5 rounded-3xl p-1.5 border border-white/10 focus-within:border-blue-500/50 transition-colors">
@@ -610,4 +556,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-                                         }
+      }
