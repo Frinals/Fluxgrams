@@ -5,10 +5,10 @@ import { Camera } from '@capacitor/camera';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { encryptFor, decryptFrom } from '@/lib/crypto'; 
-import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon, PlayIcon, PauseIcon, CameraIcon } from '@/components/Icons';
+// ✅ Убрали CameraIcon из импорта
+import { BackIcon, SendIcon, PhoneIcon, ImageIcon, MusicIcon, TrashIcon, EditIcon, GiftIcon, VerifiedIcon, XIcon, PlayIcon, PauseIcon, MicIcon } from '@/components/Icons';
 import GiftAnimation, { GiftType } from './GiftAnimation';
 
-// ✅ ДАННЫЕ ПОДАРКОВ
 const GIFT_DATA: Record<GiftType, { name: string, price: number, currency: 'leaf' | 'flc' }> = {
   heart: { name: 'Сердце', price: 8, currency: 'leaf' },
   mask: { name: 'Маска', price: 30, currency: 'leaf' },
@@ -107,7 +107,6 @@ function VideoNote({ url }: { url: string }) {
         playsInline
       />
       
-      {/* Круговой прогресс */}
       <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 100 100">
         <circle cx="50" cy="50" r="48" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="2" />
         <circle 
@@ -630,7 +629,10 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
                 <>
                   <button onClick={() => setShowMediaPicker(true)} className="p-2 text-gray-400 hover:text-white rounded-full"><ImageIcon size={22} /></button>
                   <button onClick={() => setInputMode('voice')} className="p-2 text-gray-400 hover:text-white rounded-full"><MicIcon size={22} /></button>
-                  <button onClick={() => { setInputMode('circle'); setShowMediaPicker(true); }} className="p-2 text-gray-400 hover:text-white rounded-full"><CameraIcon size={22} /></button>
+                  {/* ✅ ИСПРАВЛЕНО: Встроенная SVG-камера вместо CameraIcon */}
+                  <button onClick={() => { setInputMode('circle'); setShowMediaPicker(true); }} className="p-2 text-gray-400 hover:text-white rounded-full">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                  </button>
                 </>
               ) : (
                 <button onClick={() => setInputMode('text')} className="p-2 text-blue-400 hover:text-blue-300 rounded-full"><XIcon size={22} /></button>
@@ -661,4 +663,4 @@ export default function ChatView({ chatId, peer, group, onBack, onCall, onViewPr
       </div>
     </div>
   );
-                                 }
+    }
