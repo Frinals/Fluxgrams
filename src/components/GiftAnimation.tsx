@@ -1,315 +1,487 @@
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
+import { CSSProperties } from 'react';
 
 export type GiftType = 'heart' | 'mask' | 'crown' | 'mic' | 'headphones' | 'lightstick' | 'football';
 
-export default function GiftAnimation({ type = 'heart', size = 100 }: { type?: GiftType, size?: number }) {
+interface GiftProps {
+  type?: GiftType;
+  size?: number;
+  isStatic?: boolean;
+}
+
+export default function GiftAnimation({ type = 'heart', size = 100, isStatic = false }: GiftProps) {
   
-  // Базовые настройки парения
-  const floatAnimation = {
-    y: [0, -10, 0],
-    transition: { duration: 3.5, repeat: Infinity, ease: "easeInOut" as const }
+  // ==========================================
+  // БАЗОВЫЕ АНИМАЦИИ
+  // ==========================================
+  const floatAnimation = isStatic 
+    ? {} 
+    : { 
+        y: [0, -10, 0], 
+        transition: { duration: 4, repeat: Infinity, ease: "easeInOut" as const } 
+      };
+
+  const pulseAnimation = isStatic 
+    ? {} 
+    : { 
+        scale: [1, 1.15, 1], 
+        opacity: [0.4, 0.8, 0.4], 
+        transition: { duration: 2, repeat: Infinity, ease: "easeInOut" as const } 
+      };
+
+  const spinAnimation = isStatic 
+    ? {} 
+    : { 
+        rotate: 360, 
+        transition: { duration: 8, repeat: Infinity, ease: "linear" as const } 
+      };
+
+  const spin3DAnimation = isStatic 
+    ? {} 
+    : { 
+        rotateY: 360, 
+        transition: { duration: 4, repeat: Infinity, ease: "linear" as const } 
+      };
+
+  const shakeAnimation = isStatic 
+    ? {} 
+    : { 
+        rotate: [-5, 5, -5], 
+        y: [0, -5, 0], 
+        transition: { duration: 3, repeat: Infinity, ease: "easeInOut" as const } 
+      };
+
+  // ==========================================
+  // ЧАСТИЦЫ (Искры, ноты, магия)
+  // ==========================================
+  const ParticleSystem = ({ color, count = 5, shape = 'circle' }: { color: string, count?: number, shape?: 'circle' | 'star' }) => {
+    if (isStatic) return null;
+    
+    return (
+      <>
+        {[...Array(count)].map((_, i) => {
+          const randomDelay = Math.random() * 2;
+          const randomX = (Math.random() - 0.5) * size * 0.8;
+          const randomY = -size * 0.4 - Math.random() * size * 0.4;
+          const randomScale = 0.5 + Math.random() * 0.5;
+          
+          const particleStyle: CSSProperties = {
+            position: 'absolute',
+            width: size * 0.05,
+            height: size * 0.05,
+            backgroundColor: color,
+            borderRadius: shape === 'circle' ? '50%' : '0%',
+            boxShadow: `0 0 ${size * 0.1}px ${color}`,
+            top: '60%',
+            left: '50%',
+            zIndex: 20,
+            clipPath: shape === 'star' ? 'polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)' : 'none'
+          };
+
+          return (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, scale: 0, x: 0, y: 0 }}
+              animate={{ 
+                opacity: [0, 1, 0], 
+                scale: [0, randomScale, 0],
+                x: [0, randomX],
+                y: [0, randomY],
+                rotate: [0, Math.random() * 360]
+              }}
+              transition={{ 
+                duration: 1.5 + Math.random(), 
+                repeat: Infinity, 
+                delay: randomDelay,
+                ease: "easeOut"
+              }}
+              style={particleStyle}
+            />
+          );
+        })}
+      </>
+    );
+  };
+
+  // ==========================================
+  // КОНТЕЙНЕР
+  // ==========================================
+  const containerStyle: CSSProperties = {
+    width: size, 
+    height: size, 
+    position: 'relative',
+    display: 'flex', 
+    alignItems: 'center', 
+    justifyContent: 'center',
+    perspective: '1200px', 
+    transformStyle: 'preserve-3d',
+    overflow: 'visible'
   };
 
   return (
-    <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
+    <div style={containerStyle}>
       
-      {/* ==========================================
-          СЕРДЦЕ (Обновленное, более глянцевое)
-          ========================================== */}
+      {/* =========================================================================
+          ❤️ СЕРДЦЕ (Глянцевое, объемное)
+          ========================================================================= */}
       {type === 'heart' && (
-        <motion.div animate={floatAnimation} className="relative w-full h-full flex items-center justify-center">
-          <div className="absolute inset-0 bg-red-500/20 blur-xl rounded-full" />
-          <svg width={size * 0.9} height={size * 0.9} viewBox="0 0 100 100" fill="none" className="relative z-10" style={{ filter: 'drop-shadow(0 15px 20px rgba(220, 38, 38, 0.5))' }}>
-            <defs>
-              <radialGradient id="heartMain" cx="30%" cy="30%" r="70%">
-                <stop offset="0%" stopColor="#ff8a8a" />
-                <stop offset="40%" stopColor="#ef4444" />
-                <stop offset="100%" stopColor="#7f1d1d" />
-              </radialGradient>
-              <linearGradient id="heartGloss" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="white" stopOpacity="0.8" />
-                <stop offset="100%" stopColor="white" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path d="M50 85 C50 85 12 52 12 30 C12 16 26 12 35 16 C44 20 50 30 50 30 C50 30 56 20 65 16 C74 12 88 16 88 30 C88 52 50 85 50 85Z" fill="url(#heartMain)" />
-            <path d="M25 28 C30 20 40 20 45 25 C40 25 32 35 32 45 C28 40 22 35 25 28Z" fill="url(#heartGloss)" />
-            <ellipse cx="72" cy="30" rx="5" ry="3" transform="rotate(-30 72 30)" fill="white" fillOpacity="0.4" />
-          </svg>
-        </motion.div>
-      )}
-
-      {/* ==========================================
-          МАСКА
-          ========================================== */}
-      {type === 'mask' && (
-        <motion.div animate={floatAnimation} className="relative w-full h-full flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/40 blur-xl rounded-full" />
-          <svg width={size * 0.95} height={size * 0.95} viewBox="0 0 100 100" fill="none" className="relative z-10" style={{ filter: 'drop-shadow(0 15px 20px rgba(0, 0, 0, 0.7))' }}>
-             <defs>
-              <radialGradient id="faceGrad" cx="50%" cy="40%" r="60%">
-                <stop offset="0%" stopColor="#ffffff" /><stop offset="80%" stopColor="#d1d5db" /><stop offset="100%" stopColor="#9ca3af" />
-              </radialGradient>
-            </defs>
-             <path d="M50 2 C20 2 5 20 5 45 C5 55 15 60 15 60 L20 35 C20 15 35 5 50 5 C65 5 80 15 80 35 L85 60 C85 60 95 55 95 45 C95 20 80 2 50 2 Z" fill="#111" />
-             <path d="M15 40 C15 20 30 10 50 10 C70 10 85 20 85 40 C85 65 75 90 50 95 C25 90 15 65 15 40 Z" fill="url(#faceGrad)" />
-             <path d="M22 35 Q32 22 42 35" fill="none" stroke="#111" strokeWidth="4" strokeLinecap="round" />
-             <path d="M78 35 Q68 22 58 35" fill="none" stroke="#111" strokeWidth="4" strokeLinecap="round" />
-             <path d="M25 45 Q35 38 42 45 Q35 52 25 45 Z" fill="#222" /><path d="M75 45 Q65 38 58 45 Q65 52 75 45 Z" fill="#222" />
-             <path d="M50 45 L46 60 Q50 63 54 60 Z" fill="#9ca3af" opacity="0.6" />
-             <path d="M50 65 C45 65 30 55 15 60 C25 70 35 68 45 70 C48 71 50 75 50 75 C50 75 52 71 55 70 C65 68 75 70 85 60 C70 55 55 65 50 65 Z" fill="#111" />
-             <path d="M45 75 L50 92 L55 75 Q50 78 45 75 Z" fill="#111" />
-             {/* Румянец */}
-             <ellipse cx="22" cy="55" rx="6" ry="4" fill="#ff9999" opacity="0.3" transform="rotate(-15 22 55)" />
-             <ellipse cx="78" cy="55" rx="6" ry="4" fill="#ff9999" opacity="0.3" transform="rotate(15 78 55)" />
-          </svg>
-        </motion.div>
-      )}
-
-      {/* ==========================================
-          КОРОНА
-          ========================================== */}
-      {type === 'crown' && (
-        <motion.div animate={floatAnimation} className="relative w-full h-full flex items-center justify-center">
-          <div className="absolute inset-0 bg-yellow-500/20 blur-xl rounded-full" />
-          <svg width={size * 0.95} height={size * 0.95} viewBox="0 0 100 100" fill="none" className="relative z-10" style={{ filter: 'drop-shadow(0 15px 25px rgba(234, 179, 8, 0.5))' }}>
-            <defs>
-              <linearGradient id="goldGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stopColor="#fef08a" /><stop offset="40%" stopColor="#eab308" /><stop offset="100%" stopColor="#854d0e" /></linearGradient>
-              <linearGradient id="diamondGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#ffffff" /><stop offset="50%" stopColor="#bae6fd" /><stop offset="100%" stopColor="#38bdf8" /></linearGradient>
-            </defs>
-            <path d="M15 70 L10 30 L30 50 L50 20 L70 50 L90 30 L85 70 Z" fill="url(#goldGrad)" stroke="#a16207" strokeWidth="2" strokeLinejoin="round"/>
-            <path d="M15 70 L85 70 L83 78 L17 78 Z" fill="url(#goldGrad)" stroke="#a16207" strokeWidth="1.5" />
-            <polygon points="10,30 15,25 20,30 15,35" fill="url(#diamondGrad)" stroke="#fff" strokeWidth="1" />
-            <polygon points="45,20 50,12 55,20 50,26" fill="url(#diamondGrad)" stroke="#fff" strokeWidth="1" />
-            <polygon points="80,30 85,25 90,30 85,35" fill="url(#diamondGrad)" stroke="#fff" strokeWidth="1" />
-            <circle cx="30" cy="58" r="4" fill="#ef4444" /><circle cx="70" cy="58" r="4" fill="#ef4444" />
-            <polygon points="50,45 55,52 50,60 45,52" fill="#3b82f6" />
-          </svg>
-        </motion.div>
-      )}
-
-      {/* ==========================================
-          🎙️ МИКРОФОН (Студийный, неоновый) 
-          ========================================== */}
-      {type === 'mic' && (
-        <motion.div animate={{ y: [0, -6, 0], rotate: [-2, 2, -2] }} transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }} className="relative w-full h-full flex items-center justify-center">
-           {/* Свечение позади */}
-           <div className="absolute inset-0 bg-blue-500/30 blur-2xl rounded-full" />
-           
-           {/* Звуковые волны */}
-           <motion.div animate={{ scale: [1, 1.5, 1], opacity: [0.5, 0, 0.5] }} transition={{ duration: 2, repeat: Infinity, ease: "easeOut" }} className="absolute w-3/4 h-3/4 rounded-full border border-blue-400" />
-           <motion.div animate={{ scale: [1, 1.8, 1], opacity: [0.3, 0, 0.3] }} transition={{ duration: 2, delay: 0.5, repeat: Infinity, ease: "easeOut" }} className="absolute w-3/4 h-3/4 rounded-full border border-purple-400" />
-
-           <svg width={size * 0.7} height={size * 0.9} viewBox="0 0 100 100" fill="none" className="relative z-10" style={{ filter: 'drop-shadow(0 10px 15px rgba(59, 130, 246, 0.6))' }}>
-             <defs>
-               <linearGradient id="micMetal" x1="0%" y1="0%" x2="100%" y2="0%">
-                 <stop offset="0%" stopColor="#cbd5e1" /><stop offset="30%" stopColor="#f8fafc" /><stop offset="70%" stopColor="#94a3b8" /><stop offset="100%" stopColor="#475569" />
-               </linearGradient>
-               <linearGradient id="micDark" x1="0%" y1="0%" x2="100%" y2="0%">
-                 <stop offset="0%" stopColor="#1e293b" /><stop offset="100%" stopColor="#0f172a" />
-               </linearGradient>
-               <linearGradient id="neonRing" x1="0%" y1="0%" x2="100%" y2="100%">
-                 <stop offset="0%" stopColor="#60a5fa" /><stop offset="100%" stopColor="#c084fc" />
-               </linearGradient>
-             </defs>
-             
-             {/* Держатель */}
-             <path d="M45 60 L38 95 C38 98 42 100 50 100 C58 100 62 98 62 95 L55 60 Z" fill="url(#micMetal)" />
-             <rect x="42" y="75" width="16" height="4" rx="2" fill="#1e293b" />
-             
-             {/* Основное тело микрофона */}
-             <rect x="25" y="10" width="50" height="60" rx="25" fill="url(#micMetal)" />
-             {/* Черная сетка */}
-             <rect x="28" y="15" width="44" height="45" rx="20" fill="url(#micDark)" />
-             
-             {/* Текстура сетки */}
-             <g opacity="0.4">
-               <path d="M30 20 L70 20 M30 25 L70 25 M30 30 L70 30 M30 35 L70 35 M30 40 L70 40 M30 45 L70 45 M30 50 L70 50" stroke="#64748b" strokeWidth="1.5" />
-               <path d="M35 15 L35 60 M40 15 L40 60 M45 15 L45 60 M50 15 L50 60 M55 15 L55 60 M60 15 L60 60 M65 15 L65 60" stroke="#64748b" strokeWidth="1.5" />
-             </g>
-
-             {/* Неоновое кольцо */}
-             <rect x="28" y="15" width="44" height="45" rx="20" fill="none" stroke="url(#neonRing)" strokeWidth="2.5" />
-             
-             {/* Блик */}
-             <path d="M35 20 Q40 18 45 20" stroke="white" strokeWidth="2" strokeLinecap="round" opacity="0.6" />
-           </svg>
-        </motion.div>
-      )}
-
-      {/* ==========================================
-          🎧 НАУШНИКИ (DJ, 3D) 
-          ========================================== */}
-      {type === 'headphones' && (
-        <motion.div animate={{ y: [0, -8, 0], rotateZ: [-5, 5, -5] }} transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }} className="relative w-full h-full flex items-center justify-center">
-           <div className="absolute inset-0 bg-purple-500/30 blur-2xl rounded-full" />
-           
-           <svg width={size * 0.9} height={size * 0.9} viewBox="0 0 100 100" fill="none" className="relative z-10" style={{ filter: 'drop-shadow(0 15px 20px rgba(168, 85, 247, 0.5))' }}>
-             <defs>
-               <linearGradient id="hpBand" x1="0%" y1="0%" x2="100%" y2="0%">
-                 <stop offset="0%" stopColor="#7e22ce" /><stop offset="50%" stopColor="#d8b4fe" /><stop offset="100%" stopColor="#7e22ce" />
-               </linearGradient>
-               <linearGradient id="hpCup" x1="0%" y1="0%" x2="100%" y2="100%">
-                 <stop offset="0%" stopColor="#4c1d95" /><stop offset="100%" stopColor="#1e1b4b" />
-               </linearGradient>
-               <linearGradient id="hpGloss" x1="0%" y1="0%" x2="100%" y2="100%">
-                 <stop offset="0%" stopColor="white" stopOpacity="0.6" /><stop offset="100%" stopColor="white" stopOpacity="0" />
-               </linearGradient>
-             </defs>
-             
-             {/* Дуга */}
-             <path d="M10 60 C10 15 90 15 90 60" fill="none" stroke="url(#hpBand)" strokeWidth="12" strokeLinecap="round" />
-             {/* Внутренняя тень дуги */}
-             <path d="M16 55 C16 25 84 25 84 55" fill="none" stroke="#3b0764" strokeWidth="4" strokeLinecap="round" opacity="0.4" />
-             
-             {/* Левый амбушюр */}
-             <rect x="0" y="50" width="25" height="45" rx="12" fill="url(#hpCup)" stroke="#a855f7" strokeWidth="2" />
-             <rect x="2" y="52" width="8" height="30" rx="4" fill="url(#hpGloss)" />
-             
-             {/* Правый амбушюр */}
-             <rect x="75" y="50" width="25" height="45" rx="12" fill="url(#hpCup)" stroke="#a855f7" strokeWidth="2" />
-             <rect x="77" y="52" width="8" height="30" rx="4" fill="url(#hpGloss)" />
-             
-             {/* Подсветка на чашках */}
-             <circle cx="12.5" cy="75" r="4" fill="#c084fc" opacity="0.8" />
-             <circle cx="87.5" cy="75" r="4" fill="#c084fc" opacity="0.8" />
-           </svg>
-        </motion.div>
-      )}
-
-      {/* ==========================================
-          ✨ СВЕТОВАЯ ПАЛОЧКА (Концертная) 
-          ========================================== */}
-      {type === 'lightstick' && (
-        <motion.div 
-          animate={{ rotate: [-15, 15, -15], y: [0, -5, 0] }} 
-          transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }} 
-          className="relative w-full h-full flex items-center justify-center"
-        >
-           {/* Мощное свечение на фоне */}
-           <motion.div 
-             animate={{ opacity: [0.4, 0.8, 0.4], scale: [1, 1.3, 1] }} 
-             transition={{ duration: 1.5, repeat: Infinity }} 
-             className="absolute w-32 h-32 rounded-full bg-pink-500/40 blur-2xl" 
-           />
-           
-           <svg width={size * 0.6} height={size * 0.9} viewBox="0 0 100 100" fill="none" className="relative z-10">
-             <defs>
-               <linearGradient id="stickHandle" x1="0%" y1="0%" x2="100%" y2="0%">
-                 <stop offset="0%" stopColor="#111" /><stop offset="20%" stopColor="#444" /><stop offset="80%" stopColor="#222" /><stop offset="100%" stopColor="#000" />
-               </linearGradient>
-               <linearGradient id="stickGlow" x1="0%" y1="100%" x2="0%" y2="0%">
-                 <stop offset="0%" stopColor="#f0abfc" /><stop offset="50%" stopColor="#d946ef" /><stop offset="100%" stopColor="#fdf4ff" />
-               </linearGradient>
-             </defs>
-             
-             {/* Ручка */}
-             <rect x="40" y="50" width="20" height="45" rx="4" fill="url(#stickHandle)" />
-             <rect x="42" y="55" width="16" height="2" fill="#555" opacity="0.5" />
-             <rect x="42" y="65" width="16" height="2" fill="#555" opacity="0.5" />
-             
-             {/* Кнопка */}
-             <circle cx="50" cy="75" r="3" fill="#f0abfc" />
-             
-             {/* Светящаяся сфера/палочка */}
-             <path d="M30 50 L70 50 C75 30 70 5 50 0 C30 5 25 30 30 50 Z" fill="url(#stickGlow)" />
-             
-             {/* Внутренний стержень (яркий свет) */}
-             <rect x="48" y="10" width="4" height="35" fill="white" opacity="0.8" filter="blur(1px)" />
-             
-             {/* Звезда на верхушке */}
-             <motion.path 
-               animate={{ opacity: [1, 0.5, 1], scale: [1, 1.2, 1] }} 
-               transition={{ duration: 1, repeat: Infinity }}
-               d="M50 -5 L53 2 L60 3 L54 7 L56 14 L50 10 L44 14 L46 7 L40 3 L47 2 Z" 
-               fill="#ffffff" 
-               style={{ filter: 'drop-shadow(0 0 5px #fff)' }} 
-             />
-             
-             {/* Блик на ручке */}
-             <rect x="42" y="52" width="2" height="40" fill="white" opacity="0.1" />
-           </svg>
-
-           {/* Парящие частицы */}
-           {[...Array(3)].map((_, i) => (
-             <motion.div
-               key={i}
-               animate={{ y: [-10, -40], opacity: [1, 0], scale: [0.5, 1] }}
-               transition={{ duration: 1.5, repeat: Infinity, delay: i * 0.4 }}
-               className="absolute w-1.5 h-1.5 bg-pink-300 rounded-full blur-[1px]"
-               style={{ top: '30%', left: `${30 + i * 20}%` }}
-             />
-           ))}
-        </motion.div>
-      )}
-
-      {/* ==========================================
-          ⚽ ФУТБОЛЬНЫЙ МЯЧ (Настоящее 3D-вращение) 
-          ========================================== */}
-      {type === 'football' && (
-        <div className="relative w-full h-full flex items-center justify-center" style={{ perspective: '1000px' }}>
+        <motion.div animate={floatAnimation} style={{ width: size, height: size, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           
-          {/* Тень на полу */}
+          {/* Фоновое свечение */}
           <motion.div 
-            animate={{ scale: [1, 0.8, 1], opacity: [0.3, 0.1, 0.3] }} 
+            animate={pulseAnimation} 
+            style={{ 
+              position: 'absolute', inset: 0, 
+              background: 'radial-gradient(circle, rgba(239,68,68,0.6) 0%, transparent 70%)', 
+              filter: 'blur(15px)', borderRadius: '50%', zIndex: 0 
+            }} 
+          />
+          
+          <ParticleSystem color="#ff8a8a" count={6} />
+
+          {/* Само сердце */}
+          <div style={{
+            width: size * 0.6,
+            height: size * 0.6,
+            transform: 'rotate(-45deg)',
+            marginTop: size * 0.1,
+            position: 'relative',
+            zIndex: 10
+          }}>
+            
+            {/* Левая половина (скругленная) */}
+            <div style={{
+              position: 'absolute',
+              width: '100%',
+              height: '100%',
+              background: 'linear-gradient(135deg, #ff6b6b 0%, #ef4444 40%, #991b1b 100%)',
+              borderRadius: '50% 50% 0 50%',
+              left: '-50%',
+              top: 0,
+              boxShadow: 'inset -10px -10px 20px rgba(0,0,0,0.5), inset 5px 5px 15px rgba(255,255,255,0.4), 0 15px 30px rgba(220,38,38,0.6)'
+            }}>
+              {/* Глянцевый блик */}
+              <div style={{
+                position: 'absolute',
+                width: '60%',
+                height: '40%',
+                background: 'radial-gradient(ellipse at top left, rgba(255,255,255,0.9) 0%, transparent 70%)',
+                borderRadius: '50%',
+                top: '15%',
+                left: '15%',
+                transform: 'rotate(-20deg)'
+              }} />
+            </div>
+
+            {/* Правая половина */}
+            <div style={{
+              position: 'absolute',
+              width: '100%',
+              height: '100%',
+              background: 'linear-gradient(225deg, #ff6b6b 0%, #ef4444 40%, #991b1b 100%)',
+              borderRadius: '50% 50% 50% 0',
+              left: 0,
+              top: '-50%',
+              boxShadow: 'inset 10px -10px 20px rgba(0,0,0,0.5), inset -5px 5px 15px rgba(255,255,255,0.2)'
+            }} />
+
+            {/* Нижний квадрат для заострения */}
+            <div style={{
+              position: 'absolute',
+              width: '100%',
+              height: '100%',
+              background: 'linear-gradient(135deg, #ef4444 50%, #991b1b 50%)',
+              left: '-50%',
+              top: '-50%',
+              zIndex: -1,
+              boxShadow: 'inset -5px -5px 15px rgba(0,0,0,0.5)'
+            }} />
+            
+          </div>
+        </motion.div>
+      )}
+
+      {/* =========================================================================
+          🎭 МАСКА АНОНИМУСА (3D, из CSS фигур)
+          ========================================================================= */}
+      {type === 'mask' && (
+        <motion.div animate={shakeAnimation} style={{ width: size, height: size, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          
+          <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle, rgba(168,85,247,0.3) 0%, transparent 70%)', filter: 'blur(20px)' }} />
+          
+          <div style={{ width: size * 0.8, height: size * 0.9, position: 'relative', zIndex: 10 }}>
+            
+            {/* Волосы (Задний фон) */}
+            <div style={{
+              position: 'absolute',
+              top: 0,
+              left: '10%',
+              width: '80%',
+              height: '50%',
+              background: 'linear-gradient(to bottom, #111827, #000000)',
+              borderRadius: '50% 50% 20% 20%',
+              boxShadow: 'inset 0 10px 20px rgba(255,255,255,0.1)'
+            }} />
+
+            {/* Лицо (Основа) */}
+            <div style={{
+              position: 'absolute',
+              top: '10%',
+              left: '5%',
+              width: '90%',
+              height: '85%',
+              background: 'linear-gradient(135deg, #ffffff 0%, #e5e7eb 50%, #9ca3af 100%)',
+              borderRadius: '50% 50% 45% 45%',
+              boxShadow: 'inset -10px -10px 20px rgba(0,0,0,0.3), inset 5px 5px 15px rgba(255,255,255,0.8), 0 15px 25px rgba(0,0,0,0.5)'
+            }}>
+              
+              {/* Брови */}
+              <div style={{ position: 'absolute', top: '35%', left: '20%', width: '20%', height: '6%', background: '#111', borderRadius: '10px', transform: 'rotate(-15deg)' }} />
+              <div style={{ position: 'absolute', top: '35%', right: '20%', width: '20%', height: '6%', background: '#111', borderRadius: '10px', transform: 'rotate(15deg)' }} />
+              
+              {/* Глаза */}
+              <div style={{ position: 'absolute', top: '45%', left: '25%', width: '15%', height: '10%', background: '#111', borderRadius: '50%', transform: 'rotate(-10deg)' }}>
+                <div style={{ position: 'absolute', top: '20%', left: '20%', width: '30%', height: '30%', background: '#fff', borderRadius: '50%', opacity: 0.8 }} />
+              </div>
+              <div style={{ position: 'absolute', top: '45%', right: '25%', width: '15%', height: '10%', background: '#111', borderRadius: '50%', transform: 'rotate(10deg)' }}>
+                <div style={{ position: 'absolute', top: '20%', right: '20%', width: '30%', height: '30%', background: '#fff', borderRadius: '50%', opacity: 0.8 }} />
+              </div>
+
+              {/* Нос */}
+              <div style={{ position: 'absolute', top: '50%', left: '45%', width: '10%', height: '15%', background: 'linear-gradient(to bottom, #d1d5db, #9ca3af)', borderRadius: '50%', opacity: 0.6 }} />
+
+              {/* Усы и борода */}
+              <div style={{ position: 'absolute', bottom: '25%', left: '10%', width: '80%', height: '20%', background: '#111', borderRadius: '50% 50% 10% 10%', transform: 'scaleY(0.6)', boxShadow: 'inset 0 -5px 10px rgba(255,255,255,0.1)' }} />
+              
+              {/* Бородка */}
+              <div style={{ position: 'absolute', bottom: '10%', left: '40%', width: '20%', height: '15%', background: '#111', clipPath: 'polygon(0 0, 100% 0, 50% 100%)' }} />
+
+              {/* Румянец */}
+              <div style={{ position: 'absolute', top: '55%', left: '10%', width: '15%', height: '10%', background: 'rgba(255,153,153,0.4)', borderRadius: '50%', filter: 'blur(4px)' }} />
+              <div style={{ position: 'absolute', top: '55%', right: '10%', width: '15%', height: '10%', background: 'rgba(255,153,153,0.4)', borderRadius: '50%', filter: 'blur(4px)' }} />
+
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* =========================================================================
+          👑 КОРОНА (Золото, драгоценности)
+          ========================================================================= */}
+      {type === 'crown' && (
+        <motion.div animate={floatAnimation} style={{ width: size, height: size, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          
+          <motion.div animate={pulseAnimation} style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle, rgba(234,179,8,0.6) 0%, transparent 70%)', filter: 'blur(20px)' }} />
+          <ParticleSystem color="#fde047" count={8} shape="star" />
+
+          <div style={{ width: size * 0.8, height: size * 0.7, position: 'relative', zIndex: 10, marginTop: size * 0.15 }}>
+            
+            {/* Зубцы короны */}
+            <div style={{ position: 'absolute', bottom: '30%', left: '0%', width: '33%', height: '70%', background: 'linear-gradient(to top right, #fbbf24 50%, transparent 50%)', zIndex: 1, filter: 'drop-shadow(0 -5px 5px rgba(0,0,0,0.3))' }} />
+            <div style={{ position: 'absolute', bottom: '30%', left: '33.5%', width: '33%', height: '100%', background: 'linear-gradient(to top, #fbbf24 50%, transparent 50%)', zIndex: 1, filter: 'drop-shadow(0 -5px 5px rgba(0,0,0,0.3))' }} />
+            <div style={{ position: 'absolute', bottom: '30%', right: '0%', width: '33%', height: '70%', background: 'linear-gradient(to top left, #fbbf24 50%, transparent 50%)', zIndex: 1, filter: 'drop-shadow(0 -5px 5px rgba(0,0,0,0.3))' }} />
+
+            {/* Основа короны */}
+            <div style={{ position: 'absolute', bottom: 0, width: '100%', height: '40%', background: 'linear-gradient(to bottom, #fde047 0%, #eab308 50%, #a16207 100%)', borderRadius: '5px 5px 15px 15px', zIndex: 2, boxShadow: 'inset 0 5px 10px rgba(255,255,255,0.6), 0 15px 25px rgba(0,0,0,0.5)' }}>
+              
+              {/* Рубины */}
+              <div style={{ position: 'absolute', top: '20%', left: '20%', width: '15%', height: '60%', background: 'radial-gradient(circle at 30% 30%, #ff8a8a, #b91c1c)', borderRadius: '50%', boxShadow: 'inset -2px -2px 5px rgba(0,0,0,0.8), 0 0 10px rgba(239,68,68,0.5)' }} />
+              <div style={{ position: 'absolute', top: '20%', right: '20%', width: '15%', height: '60%', background: 'radial-gradient(circle at 30% 30%, #ff8a8a, #b91c1c)', borderRadius: '50%', boxShadow: 'inset -2px -2px 5px rgba(0,0,0,0.8), 0 0 10px rgba(239,68,68,0.5)' }} />
+              
+              {/* Сапфир */}
+              <div style={{ position: 'absolute', top: '-30%', left: '38%', width: '24%', height: '120%', background: 'radial-gradient(circle at 30% 30%, #93c5fd, #1d4ed8)', transform: 'rotate(45deg)', boxShadow: 'inset -2px -2px 5px rgba(0,0,0,0.8), 0 0 15px rgba(59,130,246,0.6)' }} />
+
+              {/* Алмазы на зубцах */}
+              <div style={{ position: 'absolute', bottom: '250%', left: '46%', width: '12%', height: '40%', background: 'radial-gradient(circle at 30% 30%, #ffffff, #38bdf8)', transform: 'rotate(45deg)', boxShadow: '0 0 10px #fff' }} />
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* =========================================================================
+          🎙️ МИКРОФОН (Металл, сетка, неон)
+          ========================================================================= */}
+      {type === 'mic' && (
+        <motion.div animate={shakeAnimation} style={{ width: size, height: size, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          
+          <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle, rgba(59,130,246,0.4) 0%, transparent 70%)', filter: 'blur(20px)' }} />
+          
+          {/* Звуковые волны */}
+          {!isStatic && (
+            <>
+              <motion.div animate={{ scale: [1, 1.6], opacity: [0.6, 0] }} transition={{ duration: 2, repeat: Infinity }} style={{ position: 'absolute', width: '70%', height: '70%', borderRadius: '50%', border: '2px solid rgba(96,165,250,0.6)' }} />
+              <motion.div animate={{ scale: [1, 1.8], opacity: [0.4, 0] }} transition={{ duration: 2, delay: 0.4, repeat: Infinity }} style={{ position: 'absolute', width: '70%', height: '70%', borderRadius: '50%', border: '2px solid rgba(168,85,247,0.4)' }} />
+              <motion.div animate={{ scale: [1, 2.0], opacity: [0.2, 0] }} transition={{ duration: 2, delay: 0.8, repeat: Infinity }} style={{ position: 'absolute', width: '70%', height: '70%', borderRadius: '50%', border: '2px solid rgba(96,165,250,0.2)' }} />
+            </>
+          )}
+
+          <div style={{ width: size * 0.5, height: size * 0.85, display: 'flex', flexDirection: 'column', alignItems: 'center', zIndex: 10 }}>
+            
+            {/* Верхняя часть микрофона (Голова) */}
+            <div style={{
+              width: '100%', height: '65%',
+              background: 'linear-gradient(90deg, #475569 0%, #cbd5e1 20%, #f8fafc 50%, #94a3b8 80%, #334155 100%)',
+              borderRadius: '50px', position: 'relative', overflow: 'hidden',
+              boxShadow: '0 15px 25px rgba(0,0,0,0.6), inset 0 0 20px rgba(255,255,255,0.6)'
+            }}>
+              {/* Темная сетка */}
+              <div style={{
+                position: 'absolute', inset: '6px', borderRadius: '45px',
+                background: 'repeating-linear-gradient(45deg, #0f172a, #0f172a 2px, transparent 2px, transparent 4px), repeating-linear-gradient(-45deg, #0f172a, #0f172a 2px, transparent 2px, transparent 4px)',
+                boxShadow: 'inset 0 0 15px rgba(0,0,0,0.9)'
+              }} />
+              
+              {/* Неоновое кольцо */}
+              <div style={{ position: 'absolute', inset: 0, borderRadius: '50px', border: '2px solid rgba(96,165,250,0.7)', boxShadow: '0 0 15px rgba(96,165,250,0.5)' }} />
+              
+              {/* Глянцевый блик */}
+              <div style={{ position: 'absolute', top: '10%', left: '15%', width: '15%', height: '60%', background: 'white', borderRadius: '50%', filter: 'blur(3px)', opacity: 0.5 }} />
+            </div>
+            
+            {/* Нижняя часть (Держатель) */}
+            <div style={{
+              width: '45%', height: '35%',
+              background: 'linear-gradient(90deg, #0f172a 0%, #334155 50%, #0f172a 100%)',
+              borderRadius: '0 0 15px 15px', marginTop: '-5px',
+              boxShadow: '0 10px 15px rgba(0,0,0,0.6)'
+            }}>
+              {/* Полоски на держателе */}
+              <div style={{ width: '100%', height: '4px', background: '#1e293b', marginTop: '20%' }} />
+              <div style={{ width: '100%', height: '4px', background: '#1e293b', marginTop: '15%' }} />
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* =========================================================================
+          🎧 НАУШНИКИ (DJ, неон)
+          ========================================================================= */}
+      {type === 'headphones' && (
+        <motion.div animate={shakeAnimation} style={{ width: size, height: size, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          
+          <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle, rgba(168,85,247,0.4) 0%, transparent 70%)', filter: 'blur(20px)' }} />
+          <ParticleSystem color="#c084fc" count={4} />
+
+          <div style={{ width: size * 0.85, height: size * 0.85, position: 'relative', zIndex: 10 }}>
+            
+            {/* Дуга (Внешняя) */}
+            <div style={{
+              position: 'absolute', top: 0, left: '10%', width: '80%', height: '80%',
+              border: '12px solid transparent', borderTopColor: '#a855f7', borderLeftColor: '#a855f7', borderRightColor: '#a855f7',
+              borderRadius: '50% 50% 0 0', boxShadow: '0 -10px 20px rgba(168,85,247,0.6)', zIndex: 1
+            }} />
+            
+            {/* Дуга (Внутренняя тень) */}
+            <div style={{
+              position: 'absolute', top: '6px', left: '13%', width: '74%', height: '75%',
+              border: '4px solid transparent', borderTopColor: '#4c1d95', borderLeftColor: '#4c1d95', borderRightColor: '#4c1d95',
+              borderRadius: '50% 50% 0 0', zIndex: 2
+            }} />
+
+            {/* Левый амбушюр */}
+            <div style={{
+              position: 'absolute', bottom: '5%', left: 0, width: '32%', height: '50%',
+              background: 'linear-gradient(135deg, #3b0764 0%, #000000 100%)',
+              borderRadius: '20px', zIndex: 3,
+              boxShadow: 'inset 8px 8px 15px rgba(255,255,255,0.1), inset -5px -5px 15px rgba(0,0,0,0.8), 0 15px 25px rgba(0,0,0,0.7)'
+            }}>
+               {/* Неоновая полоска */}
+               <div style={{ position: 'absolute', top: '15%', right: '10%', width: '12%', height: '70%', background: '#d8b4fe', borderRadius: '10px', boxShadow: '0 0 15px #d8b4fe' }} />
+            </div>
+
+            {/* Правый амбушюр */}
+            <div style={{
+              position: 'absolute', bottom: '5%', right: 0, width: '32%', height: '50%',
+              background: 'linear-gradient(225deg, #3b0764 0%, #000000 100%)',
+              borderRadius: '20px', zIndex: 3,
+              boxShadow: 'inset -8px 8px 15px rgba(255,255,255,0.1), inset 5px -5px 15px rgba(0,0,0,0.8), 0 15px 25px rgba(0,0,0,0.7)'
+            }}>
+               <div style={{ position: 'absolute', top: '15%', left: '10%', width: '12%', height: '70%', background: '#d8b4fe', borderRadius: '10px', boxShadow: '0 0 15px #d8b4fe' }} />
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* =========================================================================
+          ✨ СВЕТОВАЯ ПАЛОЧКА (Магия)
+          ========================================================================= */}
+      {type === 'lightstick' && (
+        <motion.div animate={shakeAnimation} style={{ width: size, height: size, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          
+          <motion.div animate={pulseAnimation} style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle, rgba(236,72,153,0.5) 0%, transparent 70%)', filter: 'blur(25px)' }} />
+          <ParticleSystem color="#f9a8d4" count={8} shape="star" />
+
+          <div style={{ width: size * 0.4, height: size * 0.95, position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', zIndex: 10 }}>
+            
+            {/* Ручка */}
+            <div style={{
+              width: '60%', height: '40%', marginTop: '60%',
+              background: 'linear-gradient(90deg, #000 0%, #333 50%, #000 100%)',
+              borderRadius: '5px', zIndex: 2,
+              boxShadow: '0 10px 20px rgba(0,0,0,0.6)'
+            }}>
+              <div style={{ width: '100%', height: '5px', background: '#ec4899', marginTop: '20%', boxShadow: '0 0 15px #ec4899' }} />
+              <div style={{ width: '80%', height: '2px', background: '#444', margin: '10% auto 0 auto' }} />
+            </div>
+
+            {/* Светящаяся часть */}
+            <div style={{
+              position: 'absolute', top: '5%', width: '100%', height: '60%',
+              background: 'linear-gradient(to top, #ec4899 0%, #fbcfe8 50%, #ffffff 100%)',
+              borderRadius: '50px 50px 15px 15px', zIndex: 1,
+              boxShadow: 'inset 0 -15px 25px rgba(0,0,0,0.4), 0 0 40px rgba(236,72,153,0.8)'
+            }}>
+              {/* Внутренний стержень */}
+              <div style={{ position: 'absolute', left: '45%', top: '10%', width: '10%', height: '80%', background: '#ffffff', borderRadius: '10px', filter: 'blur(1px)', opacity: 0.9 }} />
+              
+              {/* Звезда на конце */}
+              <div style={{
+                position: 'absolute', top: '-15%', left: '50%', transform: 'translateX(-50%)',
+                width: '30%', height: '30%', background: '#ffffff',
+                clipPath: 'polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)',
+                filter: 'drop-shadow(0 0 15px #fff)'
+              }} />
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* =========================================================================
+          ⚽ ФУТБОЛЬНЫЙ МЯЧ (3D Вращение)
+          ========================================================================= */}
+      {type === 'football' && (
+        <div style={{ width: size, height: size, position: 'relative', perspective: '1000px' }}>
+          
+          <motion.div 
+            animate={{ y: [0, -10, 0] }} 
             transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-            className="absolute bottom-1 w-12 h-3 bg-black/60 blur-md rounded-full"
+            style={{ 
+              position: 'absolute', bottom: '-5%', left: '50%', transform: 'translateX(-50%)',
+              width: '60%', height: '10%', background: 'rgba(0,0,0,0.6)', filter: 'blur(8px)', borderRadius: '50%' 
+            }} 
           />
 
-          <motion.div
-            animate={{ 
-              rotateY: 360,
-              y: [0, -15, 0],
-            }} 
-            transition={{ 
-              rotateY: { duration: 4, repeat: Infinity, ease: "linear" },
-              y: { duration: 2, repeat: Infinity, ease: "easeInOut" }
-            }}
-            className="relative w-full h-full flex items-center justify-center"
-            style={{ transformStyle: 'preserve-3d' }}
+          <motion.div 
+            animate={spin3DAnimation} 
+            style={{ width: '100%', height: '100%', transformStyle: 'preserve-3d', position: 'relative', zIndex: 10 }}
           >
-            <svg width={size * 0.85} height={size * 0.85} viewBox="0 0 100 100" fill="none" className="relative z-10" style={{ filter: 'drop-shadow(0 10px 15px rgba(0,0,0,0.5))' }}>
-              <defs>
-                {/* Градиент для сферы (освещение сверху слева) */}
-                <radialGradient id="ballBase" cx="35%" cy="35%" r="65%">
-                  <stop offset="0%" stopColor="#ffffff" />
-                  <stop offset="50%" stopColor="#e5e7eb" />
-                  <stop offset="100%" stopColor="#6b7280" />
-                </radialGradient>
-                {/* Градиент для черных пятен (блики) */}
-                <linearGradient id="ballBlack" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#374151" />
-                  <stop offset="100%" stopColor="#030712" />
-                </linearGradient>
-              </defs>
-
-              {/* Основа */}
-              <circle cx="50" cy="50" r="48" fill="url(#ballBase)" />
-
-              {/* Центральный пятиугольник */}
-              <polygon points="50,25 65,38 60,58 40,58 35,38" fill="url(#ballBlack)" stroke="#111" strokeWidth="1" />
-              
-              {/* Верхний пятиугольник */}
-              <polygon points="20,20 35,10 45,20 38,30 25,30" fill="url(#ballBlack)" stroke="#111" strokeWidth="1" />
-              
-              {/* Правый пятиугольник */}
-              <polygon points="80,20 90,35 80,45 70,38 75,25" fill="url(#ballBlack)" stroke="#111" strokeWidth="1" />
-              
-              {/* Левый пятиугольник */}
-              <polygon points="10,50 25,45 30,60 20,70 10,65" fill="url(#ballBlack)" stroke="#111" strokeWidth="1" />
-              
-              {/* Правый нижний пятиугольник */}
-              <polygon points="85,50 95,60 85,75 70,65 75,55" fill="url(#ballBlack)" stroke="#111" strokeWidth="1" />
-              
-              {/* Нижний пятиугольник */}
-              <polygon points="40,75 60,75 70,90 50,98 30,90" fill="url(#ballBlack)" stroke="#111" strokeWidth="1" />
-
-              {/* Линии швов */}
-              <path d="M35 38 L20 20 M65 38 L80 20 M60 58 L85 50 M40 58 L30 60 M20 70 L30 90 M70 90 L85 75" stroke="#4b5563" strokeWidth="1.5" strokeLinecap="round" />
-
-              {/* Глянцевый блик (стеклянный эффект) */}
-              <ellipse cx="35" cy="25" rx="15" ry="8" transform="rotate(-45 35 25)" fill="white" opacity="0.4" filter="blur(2px)" />
-              <circle cx="75" cy="70" r="4" fill="white" opacity="0.1" />
-            </svg>
+             <div style={{
+               width: '100%', height: '100%', borderRadius: '50%',
+               background: 'radial-gradient(circle at 30% 30%, #ffffff 0%, #d1d5db 40%, #6b7280 80%, #1f2937 100%)',
+               boxShadow: 'inset -20px -20px 40px rgba(0,0,0,0.7), 0 20px 30px rgba(0,0,0,0.6)',
+               position: 'relative', overflow: 'hidden'
+             }}>
+               
+               {/* Черные пятна (Пятиугольники) */}
+               <div style={{ position: 'absolute', top: '25%', left: '40%', width: '25%', height: '25%', background: 'radial-gradient(circle at 30% 30%, #4b5563, #000)', clipPath: 'polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%)', filter: 'drop-shadow(0 5px 5px rgba(0,0,0,0.6))' }} />
+               <div style={{ position: 'absolute', top: '-5%', left: '-5%', width: '30%', height: '30%', background: 'radial-gradient(circle at 30% 30%, #4b5563, #000)', clipPath: 'polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%)' }} />
+               <div style={{ position: 'absolute', bottom: '-5%', right: '-5%', width: '30%', height: '30%', background: 'radial-gradient(circle at 30% 30%, #4b5563, #000)', clipPath: 'polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%)' }} />
+               <div style={{ position: 'absolute', bottom: '10%', left: '0%', width: '25%', height: '25%', background: 'radial-gradient(circle at 30% 30%, #4b5563, #000)', clipPath: 'polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%)' }} />
+               <div style={{ position: 'absolute', top: '10%', right: '0%', width: '25%', height: '25%', background: 'radial-gradient(circle at 30% 30%, #4b5563, #000)', clipPath: 'polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%)' }} />
+               
+               {/* Глянцевый блик */}
+               <div style={{ position: 'absolute', top: '10%', left: '15%', width: '40%', height: '25%', background: 'radial-gradient(ellipse at top left, rgba(255,255,255,0.9) 0%, transparent 60%)', transform: 'rotate(-45deg)', filter: 'blur(2px)' }} />
+             </div>
           </motion.div>
         </div>
       )}
