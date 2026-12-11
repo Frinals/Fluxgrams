@@ -5,20 +5,11 @@ import { useAuth } from '@/contexts/AuthContext';
 
 export type CallState = 'idle' | 'calling' | 'incoming' | 'active';
 
-// ✅ Конфигурация ICE-серверов (STUN + TURN)
+// Оставляем только надежные STUN-серверы
 const ICE_SERVERS = {
   iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' }, // Google STUN
-    {
-      urls: 'turn:openrelay.metered.ca:80', // Бесплатный TURN для тестов
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
-    {
-      urls: 'turn:openrelay.metered.ca:443',
-      username: 'openrelayproject',
-      credential: 'openrelayproject',
-    },
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
   ],
 };
 
@@ -34,6 +25,7 @@ export function useCall() {
   const callIdRef = useRef<string | null>(null);
   const channelRef = useRef<any>(null);
   const incomingOfferRef = useRef<any>(null);
+  const errorTimeoutRef = useRef<any>(null); // Защита от мгновенного сброса
 
   useEffect(() => {
     const audio = new Audio();
@@ -43,6 +35,7 @@ export function useCall() {
   }, []);
 
   const cleanup = useCallback(() => {
+    if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current);
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach(track => track.stop());
       localStreamRef.current = null;
@@ -67,19 +60,13 @@ export function useCall() {
   const getMedia = async () => {
     if (localStreamRef.current) return localStreamRef.current;
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { 
-        echoCancellation: true, 
-        noiseSuppression: true, 
-        autoGainControl: true,
-        sampleRate: 48000 // Оптимально для Opus
-      },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: false
     });
     localStreamRef.current = stream;
     return stream;
   };
 
-  // 📞 ИСХОДЯЩИЙ ЗВОНОК
   const startCall = useCallback(async (peer: any) => {
     if (!user || callState !== 'idle') return;
     
@@ -90,15 +77,7 @@ export function useCall() {
 
     try {
       const stream = await getMedia();
-      
-      // ✅ Включаем iceRestart и передаем TURN-серверы
-      const p = new Peer({ 
-        initiator: true, 
-        trickle: true, 
-        stream,
-        config: ICE_SERVERS,
-        iceRestart: true // Автоматический перезапуск при обрыве
-      });
+      const p = new Peer({ initiator: true, trickle: true, stream, config: ICE_SERVERS });
       peerRef.current = p;
 
       p.on('signal', (data) => {
@@ -112,11 +91,17 @@ export function useCall() {
         setCallState('active');
       });
 
+      // ✅ ЗАЩИТА: если ошибка сети, не сбрасываем сразу, а ждем 5 секунд
       p.on('error', (err) => {
-        console.error('Peer error:', err);
-        cleanup();
+        console.warn('WebRTC Error:', err);
+        errorTimeoutRef.current = setTimeout(() => {
+           if (callState !== 'active') cleanup();
+        }, 5000);
       });
-      p.on('close', () => cleanup());
+
+      p.on('close', () => {
+        if (callState === 'active') cleanup();
+      });
 
       subscribeToSignals(newCallId, peer.id, p);
     } catch (err) {
@@ -125,24 +110,14 @@ export function useCall() {
     }
   }, [user, callState, cleanup]);
 
-  // 📥 ВХОДЯЩИЙ ЗВОНОК
   const acceptCall = useCallback(async () => {
     if (!user || !remotePeer || !incomingOfferRef.current) return;
     setCallState('calling');
 
     try {
       const stream = await getMedia();
-      
-      // ✅ Для отвечающей стороны тоже передаем TURN-серверы
-      const p = new Peer({ 
-        initiator: false, 
-        trickle: true, 
-        stream,
-        config: ICE_SERVERS,
-        iceRestart: true
-      });
+      const p = new Peer({ initiator: false, trickle: true, stream, config: ICE_SERVERS });
       peerRef.current = p;
-
       p.signal(incomingOfferRef.current);
 
       p.on('signal', (data) => {
@@ -157,14 +132,12 @@ export function useCall() {
       });
 
       p.on('error', (err) => {
-        console.error('Peer error:', err);
-        cleanup();
+        errorTimeoutRef.current = setTimeout(() => cleanup(), 5000);
       });
       p.on('close', () => cleanup());
 
       subscribeToSignals(callIdRef.current!, remotePeer.id, p);
     } catch (err) {
-      console.error('Ошибка приема:', err);
       cleanup();
     }
   }, [user, remotePeer, cleanup]);
@@ -174,14 +147,12 @@ export function useCall() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: `call_id=eq.${callId}` }, (payload) => {
         const sig = payload.new;
         if (sig.sender_id === user?.id) return;
-        
         if (sig.type === 'end') { cleanup(); }
         else { peerInstance.signal(sig.payload); }
       }).subscribe();
     channelRef.current = ch;
   };
 
-  // ❌ СБРОС ЗВОНКА
   const endCall = useCallback(async () => {
     if (user && remotePeer && callIdRef.current) {
       await supabase.from('call_signals').insert({
@@ -191,7 +162,6 @@ export function useCall() {
     cleanup();
   }, [user, remotePeer, cleanup]);
 
-  // 🔇 МИКРОФОН
   const toggleMute = useCallback(() => {
     if (!localStreamRef.current) return;
     const nextMute = !isMuted;
@@ -199,7 +169,6 @@ export function useCall() {
     setIsMuted(nextMute);
   }, [isMuted]);
 
-  // Глобальный слушатель входящих
   useEffect(() => {
     if (!user) return;
     const ch = supabase.channel('global_incoming_calls')
