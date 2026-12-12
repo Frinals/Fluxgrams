@@ -5,12 +5,12 @@ import { supabase } from '@/lib/supabase';
 import { 
   BackIcon, ImageIcon, PlayIcon, VerifiedIcon, LockIcon, BellIcon, 
   LeafIcon, MusicIcon, ChevronRightIcon, PaletteIcon, EditIcon, GiftIcon,
-  ChatIcon, BookmarkIcon, UserIcon, StarIcon
+  ChatIcon, BookmarkIcon, UserIcon, StarIcon, PlusIcon, XIcon
 } from '@/components/Icons';
 import { motion, AnimatePresence } from 'framer-motion';
 import GiftAnimation from './GiftAnimation';
 import FlcCard from './FlcCard';
-import { Html5QrcodeScanner } from 'html5-qrcode'; // ✅ Импорт сканера
+import { Html5QrcodeScanner } from 'html5-qrcode';
 
 type SubPage = 'main' | 'edit_profile' | 'appearance' | 'privacy' | 'notifications' | 'currency' | 'studio' | 'gifts' | 'cards' | 'language' | 'terms' | 'contacts' | 'scan_qr';
 
@@ -53,7 +53,7 @@ const translations = {
   }
 };
 
-export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
+export default function SettingsView({ onViewProfile }: any) {
   const { user, profile, refreshProfile, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   
@@ -71,7 +71,6 @@ export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
 
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorText, setErrorText] = useState('');
-  const [showVerifiedModal, setShowVerifiedModal] = useState(false);
 
   const [songTitle, setSongTitle] = useState('');
   const [songArtist, setSongArtist] = useState('');
@@ -83,7 +82,6 @@ export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
   const [receivedGifts, setReceivedGifts] = useState<any[]>([]);
   const [selectedGift, setSelectedGift] = useState<any>(null);
 
-  // ✅ НОВЫЕ СТЕЙТЫ ДЛЯ КОНТАКТОВ
   const [contacts, setContacts] = useState<any[]>([]);
   const [loadingContacts, setLoadingContacts] = useState(false);
 
@@ -138,7 +136,6 @@ export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
   useEffect(() => {
     if (subPage !== 'scan_qr') return;
 
-    // Даем DOM-элементу отрендериться
     const timer = setTimeout(() => {
       const scanner = new Html5QrcodeScanner(
         "reader", 
@@ -149,7 +146,6 @@ export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
       scanner.render(
         (decodedText) => {
           scanner.clear().catch(() => {});
-          // Извлекаем user_id из ссылки типа ...?user_id=xxx
           try {
             const url = new URL(decodedText);
             const scannedUserId = url.searchParams.get('user_id');
@@ -163,7 +159,7 @@ export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
             showError('Не удалось распознать QR-код');
           }
         },
-        () => { /* Игнорируем ошибки сканирования */ }
+        () => {}
       );
 
       return () => {
@@ -260,7 +256,6 @@ export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
     }
   };
 
-  // ✅ Обновленный список с контактами и сканером
   const settingsGroups = [
     {
       title: t.account,
@@ -335,9 +330,7 @@ export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
               <div className="flex items-center justify-center gap-2 mb-1">
                 <h2 className="text-2xl font-bold" style={{ color: 'var(--app-text)' }}>{profile?.display_name || t.user}</h2>
                 {(profile as any)?.is_verified && (
-                  <button onClick={() => setShowVerifiedModal(true)} className="flex-shrink-0 flex items-center justify-center">
-                    <VerifiedIcon size={22} type="blogger" />
-                  </button>
+                  <VerifiedIcon size={22} type="blogger" />
                 )}
               </div>
               <p className="text-sm mb-2" style={{ color: 'var(--app-text-muted)' }}>@{profile?.username || 'user'}</p>
@@ -359,7 +352,7 @@ export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
                 </div>
               </div>
               <button onClick={() => setSubPage('currency')} className="w-10 h-10 rounded-full bg-green-500/20 text-green-500 flex items-center justify-center active:scale-95 transition-transform">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                <PlusIcon size={20} />
               </button>
             </div>
 
@@ -371,7 +364,7 @@ export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
                     {group.items.map(({ key, icon: Icon, label, desc }, itemIdx) => (
                       <button 
                         key={key} 
-                        onClick={() => key === 'terms' && onOpenTerms ? onOpenTerms() : setSubPage(key as SubPage)} 
+                        onClick={() => setSubPage(key as SubPage)} 
                         className={`w-full p-4 flex items-center gap-4 active:bg-white/5 transition-colors ${itemIdx !== group.items.length - 1 ? 'border-b border-white/5' : ''}`}
                       >
                         <div className="w-9 h-9 rounded-xl flex-shrink-0 flex items-center justify-center bg-white/5" style={{ color: 'var(--app-accent)' }}>
@@ -670,4 +663,4 @@ export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
 
     </div>
   );
-          }
+}
