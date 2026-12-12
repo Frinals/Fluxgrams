@@ -10,8 +10,9 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import GiftAnimation from './GiftAnimation';
 import FlcCard from './FlcCard';
+import { Html5QrcodeScanner } from 'html5-qrcode'; // ✅ Импорт сканера
 
-type SubPage = 'main' | 'edit_profile' | 'appearance' | 'privacy' | 'notifications' | 'currency' | 'studio' | 'gifts' | 'cards' | 'language' | 'terms';
+type SubPage = 'main' | 'edit_profile' | 'appearance' | 'privacy' | 'notifications' | 'currency' | 'studio' | 'gifts' | 'cards' | 'language' | 'terms' | 'contacts' | 'scan_qr';
 
 const translations = {
   ru: {
@@ -22,7 +23,9 @@ const translations = {
     language: 'Язык', descLanguage: 'Язык интерфейса', terms: 'Правила и соглашение', descTerms: 'Условия использования',
     account: 'Аккаунт', app: 'Приложение', other: 'Другое', save: 'Сохранить', back: 'Назад', logout: 'Выйти',
     balance: 'Баланс листиков', edit: 'Изменить', user: 'Пользователь', bioEmpty: 'Био пока не заполнено',
-    buy: 'Купить', close: 'Закрыть', loading: 'Загрузка...', noGifts: 'У вас пока нет подарков'
+    buy: 'Купить', close: 'Закрыть', loading: 'Загрузка...', noGifts: 'У вас пока нет подарков',
+    contacts: 'Контакты', descContacts: 'Мои друзья', scanQr: 'Сканировать QR', descScanQr: 'Добавить по коду',
+    noContacts: 'У вас пока нет контактов', noContactsHint: 'Отсканируйте QR-код друга, чтобы добавить его'
   },
   en: {
     settings: 'Settings', editProfile: 'Edit Profile', descEditProfile: 'Name, bio, avatar',
@@ -32,7 +35,9 @@ const translations = {
     language: 'Language', descLanguage: 'Interface language', terms: 'Terms & Privacy', descTerms: 'Terms of use',
     account: 'Account', app: 'Application', other: 'Other', save: 'Save', back: 'Back', logout: 'Log out',
     balance: 'Leaf balance', edit: 'Edit', user: 'User', bioEmpty: 'Bio is empty',
-    buy: 'Buy', close: 'Close', loading: 'Loading...', noGifts: 'You have no gifts yet'
+    buy: 'Buy', close: 'Close', loading: 'Loading...', noGifts: 'You have no gifts yet',
+    contacts: 'Contacts', descContacts: 'My friends', scanQr: 'Scan QR', descScanQr: 'Add by code',
+    noContacts: 'You have no contacts yet', noContactsHint: 'Scan a friend\'s QR to add them'
   },
   uk: {
     settings: 'Налаштування', editProfile: 'Редагувати профіль', descEditProfile: 'Ім\'я, біо, аватар',
@@ -42,11 +47,13 @@ const translations = {
     language: 'Мова', descLanguage: 'Мова інтерфейсу', terms: 'Правила та угода', descTerms: 'Умови використання',
     account: 'Акаунт', app: 'Додаток', other: 'Інше', save: 'Зберегти', back: 'Назад', logout: 'Вийти',
     balance: 'Баланс листочків', edit: 'Змінити', user: 'Користувач', bioEmpty: 'Біо порожнє',
-    buy: 'Купити', close: 'Закрити', loading: 'Завантаження...', noGifts: 'У вас ще немає подарунків'
+    buy: 'Купити', close: 'Закрити', loading: 'Завантаження...', noGifts: 'У вас ще немає подарунків',
+    contacts: 'Контакти', descContacts: 'Мої друзі', scanQr: 'Сканувати QR', descScanQr: 'Додати за кодом',
+    noContacts: 'У вас ще немає контактів', noContactsHint: 'Відскануйте QR-код друга, щоб додати його'
   }
 };
 
-export default function SettingsView({ onViewProfile }: any) {
+export default function SettingsView({ onViewProfile, onOpenTerms }: any) {
   const { user, profile, refreshProfile, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   
@@ -76,6 +83,10 @@ export default function SettingsView({ onViewProfile }: any) {
   const [receivedGifts, setReceivedGifts] = useState<any[]>([]);
   const [selectedGift, setSelectedGift] = useState<any>(null);
 
+  // ✅ НОВЫЕ СТЕЙТЫ ДЛЯ КОНТАКТОВ
+  const [contacts, setContacts] = useState<any[]>([]);
+  const [loadingContacts, setLoadingContacts] = useState(false);
+
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
   const studioAudioRef = useRef<HTMLInputElement>(null);
@@ -103,6 +114,65 @@ export default function SettingsView({ onViewProfile }: any) {
       fetchGifts();
     }
   }, [subPage, user]);
+
+  // ✅ ЗАГРУЗКА КОНТАКТОВ
+  useEffect(() => {
+    if (subPage === 'contacts' && user) {
+      const loadContacts = async () => {
+        setLoadingContacts(true);
+        const { data: rels } = await supabase.from('contacts').select('contact_id').eq('user_id', user.id);
+        if (rels && rels.length > 0) {
+          const ids = rels.map((r: any) => r.contact_id);
+          const { data: profiles } = await supabase.from('profiles').select('*').in('id', ids);
+          if (profiles) setContacts(profiles);
+        } else {
+          setContacts([]);
+        }
+        setLoadingContacts(false);
+      };
+      loadContacts();
+    }
+  }, [subPage, user]);
+
+  // ✅ ЛОГИКА QR-СКАНЕРА
+  useEffect(() => {
+    if (subPage !== 'scan_qr') return;
+
+    // Даем DOM-элементу отрендериться
+    const timer = setTimeout(() => {
+      const scanner = new Html5QrcodeScanner(
+        "reader", 
+        { fps: 10, qrbox: { width: 250, height: 250 } }, 
+        false
+      );
+      
+      scanner.render(
+        (decodedText) => {
+          scanner.clear().catch(() => {});
+          // Извлекаем user_id из ссылки типа ...?user_id=xxx
+          try {
+            const url = new URL(decodedText);
+            const scannedUserId = url.searchParams.get('user_id');
+            if (scannedUserId) {
+              setSubPage('main');
+              if (onViewProfile) onViewProfile(scannedUserId);
+            } else {
+              showError('Это не QR-код профиля Flux');
+            }
+          } catch {
+            showError('Не удалось распознать QR-код');
+          }
+        },
+        () => { /* Игнорируем ошибки сканирования */ }
+      );
+
+      return () => {
+        scanner.clear().catch(() => {});
+      };
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [subPage]);
 
   const showError = (text: string) => { setErrorText(text); setShowErrorModal(true); };
 
@@ -190,11 +260,14 @@ export default function SettingsView({ onViewProfile }: any) {
     }
   };
 
+  // ✅ Обновленный список с контактами и сканером
   const settingsGroups = [
     {
       title: t.account,
       items: [
         { key: 'edit_profile', icon: EditIcon, label: t.editProfile, desc: t.descEditProfile },
+        { key: 'contacts', icon: UserIcon, label: t.contacts, desc: t.descContacts },
+        { key: 'scan_qr', icon: ChatIcon, label: t.scanQr, desc: t.descScanQr },
         { key: 'cards', icon: LeafIcon, label: t.cards, desc: t.descCards },
         { key: 'studio', icon: MusicIcon, label: t.studio, desc: t.descStudio },
         { key: 'gifts', icon: GiftIcon, label: t.gifts, desc: t.descGifts },
@@ -298,7 +371,7 @@ export default function SettingsView({ onViewProfile }: any) {
                     {group.items.map(({ key, icon: Icon, label, desc }, itemIdx) => (
                       <button 
                         key={key} 
-                        onClick={() => setSubPage(key as SubPage)} 
+                        onClick={() => key === 'terms' && onOpenTerms ? onOpenTerms() : setSubPage(key as SubPage)} 
                         className={`w-full p-4 flex items-center gap-4 active:bg-white/5 transition-colors ${itemIdx !== group.items.length - 1 ? 'border-b border-white/5' : ''}`}
                       >
                         <div className="w-9 h-9 rounded-xl flex-shrink-0 flex items-center justify-center bg-white/5" style={{ color: 'var(--app-accent)' }}>
@@ -319,6 +392,58 @@ export default function SettingsView({ onViewProfile }: any) {
                 {t.logout}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ✅ КОНТАКТЫ */}
+      {subPage === 'contacts' && (
+        <div className="animate-in slide-in-from-right duration-300">
+          <SubPageHeader title={t.contacts} onBack={() => setSubPage('main')} />
+          <div className="p-4">
+            {loadingContacts ? (
+              <div className="flex flex-col items-center py-20 opacity-50">
+                <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+                <p style={{ color: 'var(--app-text-muted)' }}>{t.loading}</p>
+              </div>
+            ) : contacts.length === 0 ? (
+              <div className="text-center py-16 opacity-60">
+                <UserIcon size={48} className="mx-auto mb-4" style={{ color: 'var(--app-text-muted)' }} />
+                <p className="font-bold text-lg" style={{ color: 'var(--app-text)' }}>{t.noContacts}</p>
+                <p className="text-sm mt-2" style={{ color: 'var(--app-text-muted)' }}>{t.noContactsHint}</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {contacts.map((c: any) => (
+                  <div 
+                    key={c.id} 
+                    onClick={() => { setSubPage('main'); onViewProfile(c.id); }} 
+                    className="p-3 rounded-2xl bg-[#1c1c1e] border border-white/5 flex items-center gap-3 cursor-pointer active:bg-white/5 transition-colors"
+                  >
+                    <div className="w-11 h-11 rounded-full overflow-hidden bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-bold flex-shrink-0">
+                      {c.avatar_url ? <img src={c.avatar_url} className="w-full h-full object-cover" /> : c.display_name?.[0]?.toUpperCase() || 'U'}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-white font-semibold truncate">{c.display_name}</p>
+                      <p className="text-xs text-gray-400 truncate">@{c.username}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ✅ QR-СКАНЕР */}
+      {subPage === 'scan_qr' && (
+        <div className="animate-in slide-in-from-right duration-300">
+          <SubPageHeader title={t.scanQr} onBack={() => setSubPage('main')} />
+          <div className="p-4 flex flex-col items-center">
+            <p className="text-sm text-center mb-6 px-4" style={{ color: 'var(--app-text-muted)' }}>
+              Наведите камеру на QR-код в профиле или на карте FLC другого пользователя.
+            </p>
+            <div id="reader" className="w-full max-w-sm rounded-3xl overflow-hidden bg-black border border-white/10 shadow-2xl min-h-[300px]"></div>
           </div>
         </div>
       )}
@@ -347,7 +472,6 @@ export default function SettingsView({ onViewProfile }: any) {
                      className={`relative w-14 h-14 rounded-full border-2 transition-all flex items-center justify-center ${flcTheme === t.id ? 'border-white scale-110 shadow-xl' : 'border-transparent opacity-60 hover:opacity-100'}`}
                      style={{ background: t.bg }}
                    >
-                     {/* ✅ ВСТРОЕННАЯ ГАЛОЧКА ВМЕСТО CheckIcon */}
                      {flcTheme === t.id && (
                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                          <polyline points="20 6 9 17 4 12"></polyline>
@@ -404,27 +528,6 @@ export default function SettingsView({ onViewProfile }: any) {
             <p className="text-xs text-center mt-6 px-4" style={{ color: 'var(--app-text-muted)' }}>
               Выбранный язык применяется только к кнопкам и меню приложения. Сообщения в чатах остаются на языке собеседника.
             </p>
-          </div>
-        </div>
-      )}
-
-      {subPage === 'terms' && (
-        <div className="animate-in slide-in-from-right duration-300">
-          <SubPageHeader title={t.terms} onBack={() => setSubPage('main')} />
-          <div className="p-5 text-sm leading-relaxed space-y-4" style={{ color: 'var(--app-text)' }}>
-            <h3 className="text-lg font-bold">1. Общие положения</h3>
-            <p className="opacity-80">Используя приложение Flux, вы соглашаетесь с настоящими Правилами. Приложение предоставляется «как есть». Мы оставляем за собой право обновлять функционал и вносить изменения в работу сервиса.</p>
-            
-            <h3 className="text-lg font-bold mt-4">2. Конфиденциальность и Шифрование</h3>
-            <p className="opacity-80">Мы используем сквозное шифрование (E2EE) для личных сообщений. Это значит, что ключи находятся только на ваших устройствах. Мы не можем прочитать ваши сообщения, но вы несете ответственность за сохранность вашего устройства и доступа к аккаунту.</p>
-            
-            <h3 className="text-lg font-bold mt-4">3. Внутренняя валюта (Листики и Flux Coin)</h3>
-            <p className="opacity-80">Листики и Flux Coin являются внутренними виртуальными единицами учета, предназначенными исключительно для использования внутри приложения. <strong>Они не являются денежными средствами. Вывод внутренней валюты в фиат невозможен.</strong></p>
-            
-            <h3 className="text-lg font-bold mt-4">4. Запрещенный контент</h3>
-            <p className="opacity-80">Запрещается использовать приложение для распространения незаконного контента, спама, экстремизма, порнографии, а также для мошенничества и попыток взлома системы.</p>
-            
-            <p className="text-xs opacity-50 mt-8">Дата последнего обновления: 10 Декабря 2026 г.</p>
           </div>
         </div>
       )}
@@ -567,4 +670,4 @@ export default function SettingsView({ onViewProfile }: any) {
 
     </div>
   );
-              }
+          }
