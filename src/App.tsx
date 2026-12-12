@@ -5,15 +5,15 @@ import { ThemeProvider } from '@/contexts/ThemeContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { supabase } from '@/lib/supabase';
 
-// Легкие компоненты
+// Легкие компоненты грузим сразу
 import AuthScreen from '@/components/AuthScreen';
 import WelcomeScreen from '@/components/WelcomeScreen';
 import BottomNav, { Tab } from '@/components/BottomNav';
 import ChatList from '@/components/ChatList';
 import ChatView from '@/components/ChatView';
-import TermsScreen from '@/components/TermsScreen'; // ✅ ПРАВИЛА
+import TermsScreen from '@/components/TermsScreen';
 
-// Тяжелые компоненты (lazy)
+// Тяжелые компоненты (грузятся лениво для скорости)
 const SettingsView = lazy(() => import('@/components/SettingsView'));
 const UserProfileModal = lazy(() => import('@/components/UserProfileModal'));
 const FeedView = lazy(() => import('@/components/FeedView'));
@@ -57,7 +57,6 @@ function MessengerApp() {
   const [showWelcome, setShowWelcome] = useState(true);
   const [showSearch, setShowSearch] = useState(false);
   
-  // ✅ Стейты для правил
   const [hasAcceptedTerms, setHasAcceptedTerms] = useState(() => {
     return localStorage.getItem('flux_terms_accepted') === 'true';
   });
@@ -69,6 +68,23 @@ function MessengerApp() {
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [lastSyncTime, setLastSyncTime] = useState(() => localStorage.getItem('last_sync') || 'только что');
+
+  // ✅ ШАГ 4: ОБРАБОТКА QR-ССЫЛОК (DEEP LINKING)
+  useEffect(() => {
+    if (!user) return; 
+
+    // Получаем параметры из ссылки (например, ?user_id=123-456)
+    const urlParams = new URLSearchParams(window.location.search);
+    const userId = urlParams.get('user_id');
+    
+    if (userId) {
+      // Открываем профиль этого пользователя
+      setViewingProfileId(userId);
+      
+      // Очищаем ссылку, чтобы при перезагрузке страницы профиль не открывался снова
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, [user]);
 
   // Автоподписка на flux_official
   useEffect(() => {
@@ -146,7 +162,6 @@ function MessengerApp() {
 
   if (loading) return <PageLoader />;
 
-  // ✅ БЛОКИРУЮЩИЙ ЭКРАН ПРАВИЛ
   if (!hasAcceptedTerms) {
     return <TermsScreen onAccept={() => setHasAcceptedTerms(true)} />;
   }
@@ -168,7 +183,6 @@ function MessengerApp() {
 
       <audio ref={ringtoneRef} src="https://actions.google.com/sounds/v1/alarms/phone_alerts_and_ringtones.ogg" loop className="hidden" />
 
-      {/* ВХОДЯЩИЙ ЗВОНОК */}
       <Suspense fallback={null}>
         <AnimatePresence>
           {callState === 'incoming' && (
@@ -191,7 +205,6 @@ function MessengerApp() {
         </AnimatePresence>
       </Suspense>
 
-      {/* АКТИВНЫЙ ЗВОНОК */}
       <Suspense fallback={null}>
         <AnimatePresence>
           {(callState === 'calling' || callState === 'active') && (
@@ -200,7 +213,6 @@ function MessengerApp() {
         </AnimatePresence>
       </Suspense>
 
-      {/* ОСНОВНОЙ ЭКРАН */}
       <div className="flex-1 relative overflow-hidden">
         <Suspense fallback={<PageLoader />}>
           <ErrorBoundary>
@@ -218,9 +230,8 @@ function MessengerApp() {
             ) : (
               <>
                 {activeTab === 'chats' && <ChatList onOpenChat={handleOpenChat} onViewProfile={handleViewProfile} />}
-                {activeTab === 'calls' && <CallsView />}
+                {activeTab === 'calls' && <CallsView onTestBanner={() => {}} />}
                 {activeTab === 'feed' && <FeedView onViewProfile={handleViewProfile} />}
-                {/* ✅ ПЕРЕДАЕМ ОТКРЫТИЕ ПРАВИЛ В НАСТРОЙКИ */}
                 {activeTab === 'settings' && <SettingsView onViewProfile={handleViewProfile} onOpenTerms={() => setShowTermsModal(true)} />}
               </>
             )}
@@ -241,7 +252,16 @@ function MessengerApp() {
       <Suspense fallback={null}>
         <AnimatePresence>
           {viewingProfileId && (
-            <UserProfileModal key={`profile-${viewingProfileId}`} profileId={viewingProfileId} onClose={() => setViewingProfileId(null)} />
+            <UserProfileModal 
+              key={`profile-${viewingProfileId}`} 
+              profileId={viewingProfileId} 
+              onClose={() => setViewingProfileId(null)} 
+              onOpenChat={(peer: any) => {
+                setViewingProfileId(null);
+                setActiveTab('chats');
+                handleOpenChat(null, peer, null);
+              }}
+            />
           )}
           {viewingGroupId && (
             <GroupProfileModal key={`group-${viewingGroupId}`} groupId={viewingGroupId} onClose={() => setViewingGroupId(null)} onOpenChat={handleOpenChat} onViewProfile={handleViewProfile} />
@@ -249,12 +269,10 @@ function MessengerApp() {
         </AnimatePresence>
       </Suspense>
 
-      {/* ✅ МОДАЛКА ПРАВИЛ ИЗ НАСТРОЕК */}
       {showTermsModal && (
         <TermsScreen isModal={true} onClose={() => setShowTermsModal(false)} />
       )}
 
-      {/* МОДАЛКА ПОСТА */}
       <AnimatePresence>
         {showPostModal && (
           <motion.div key="post-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[999] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm" onClick={() => setShowPostModal(false)}>
